@@ -71,6 +71,28 @@ async function obtenerEstadoDelDispositivo(accessToken) {
   return data.result; // array de {code, value}
 }
 
+// La "especificación" del dispositivo trae, para cada código, su "scale"
+// (cuántos decimales hay que correr el valor crudo para tener el número
+// real) — necesario porque Tuya casi siempre manda los contadores de
+// energía como enteros sin decimales (ej. 1234 con scale=2 significa en
+// realidad 12.34 kWh).
+async function obtenerEspecificacion(accessToken) {
+  const path = `/v1.0/devices/${TUYA_DEVICE_ID}/specifications`;
+  const { t, sign } = firmarPeticion({ method: "GET", path, accessToken });
+  const res = await fetch(TUYA_BASE_URL + path, {
+    headers: {
+      client_id: TUYA_CLIENT_ID,
+      access_token: accessToken,
+      sign,
+      t,
+      sign_method: "HMAC-SHA256",
+    },
+  });
+  const data = await res.json();
+  if (!data.success) throw new Error(`Tuya (specifications) respondió: ${JSON.stringify(data)}`);
+  return data.result; // {category, functions: [...], status: [{code, type, values: '{"scale":2,...}'}]}
+}
+
 async function main() {
   console.log("Pidiendo access_token a Tuya...");
   const accessToken = await obtenerAccessToken();
@@ -83,6 +105,16 @@ async function main() {
   estado.forEach(({ code, value }) => {
     console.log(`  ${code.padEnd(30)} = ${value}`);
   });
+
+  console.log("\nConsultando la especificación (escala/decimales) de cada código...\n");
+  const spec = await obtenerEspecificacion(accessToken);
+  const interesan = ["forward_energy_1", "forward_energy_2", "forward_energy_total"];
+  (spec.status || []).forEach(({ code, values }) => {
+    if (interesan.includes(code)) {
+      console.log(`  ${code.padEnd(22)} values: ${values}`);
+    }
+  });
+
   console.log("\nBusca en esta lista los que correspondan a 'Channel A Forward Energy' y");
   console.log("'Channel B Forward Energy' (probablemente algo con 'energy' y 'a'/'b' o '1'/'2'");
   console.log("en el nombre) y avísame cuáles son para armar el robot final.");
