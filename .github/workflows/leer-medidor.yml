@@ -1,10 +1,13 @@
 name: Leer medidor Tuya y guardar lectura diaria
 
+# Se dispara desde afuera (cron-job.org) llamando a la API de GitHub a la
+# hora exacta todos los días — más confiable que el "schedule" interno de
+# GitHub, que puede atrasarse o saltarse una corrida si hay mucha carga.
+# "workflow_dispatch" se deja para poder probarlo a mano desde Actions.
 on:
-  schedule:
-    # 11:00 UTC = 6:00 am hora de Ecuador (UTC-5, sin horario de verano).
-    - cron: "0 11 * * *"
-  workflow_dispatch: {} # permite ejecutarlo a mano desde la pestaña Actions, para probar
+  workflow_dispatch: {}
+  repository_dispatch:
+    types: [leer-medidor]
 
 jobs:
   leer:
