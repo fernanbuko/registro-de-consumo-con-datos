@@ -181,9 +181,17 @@ async function guardarLecturaDeHoy(year, mes, hoy, hora, valorKWh) {
   const datos = snap.exists ? (snap.data().datos || {}) : {};
   const entries = datos[claveEntries] ? JSON.parse(datos[claveEntries]) : {};
   const existente = entries[hoy];
+  // Si hoy ya tiene una lectura puesta (del robot en un intento anterior del
+  // mismo día, o puesta a mano), no se sobreescribe — así los reintentos de
+  // respaldo (por si hubo un corte de luz a las 6am) nunca duplican ni
+  // dañan un valor que ya quedó bien guardado.
+  if (existente && existente.valor !== undefined && existente.valor !== null) {
+    return false;
+  }
   entries[hoy] = { valor: Math.floor(valorKWh), hora };
   if (existente && existente.foto) entries[hoy].foto = existente.foto; // no se pierde una foto ya adjuntada
   await ref.set({ datos: { [claveEntries]: JSON.stringify(entries) } }, { merge: true });
+  return true;
 }
 
 async function main() {
@@ -200,8 +208,12 @@ async function main() {
   const { year, mes } = await encontrarMesDeHoy(hoy);
   console.log(`  Hoy (${hoy}) pertenece a ${mes} ${year}.`);
 
-  await guardarLecturaDeHoy(year, mes, hoy, hora, valorKWh);
-  console.log(`✅ Lectura de ${hoy} guardada: ${Math.floor(valorKWh)} kWh (sin decimales).`);
+  const guardado = await guardarLecturaDeHoy(year, mes, hoy, hora, valorKWh);
+  if (guardado) {
+    console.log(`✅ Lectura de ${hoy} guardada: ${Math.floor(valorKWh)} kWh (sin decimales).`);
+  } else {
+    console.log(`ℹ️ ${hoy} ya tenía una lectura guardada — no se sobreescribe (este intento era de respaldo).`);
+  }
 }
 
 main().catch(e => {
