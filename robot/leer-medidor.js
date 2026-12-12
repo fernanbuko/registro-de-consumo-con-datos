@@ -181,7 +181,7 @@ async function guardarLecturaDeHoy(year, mes, hoy, hora, valorKWh) {
   const datos = snap.exists ? (snap.data().datos || {}) : {};
   const entries = datos[claveEntries] ? JSON.parse(datos[claveEntries]) : {};
   const existente = entries[hoy];
-  entries[hoy] = { valor: Math.round(valorKWh * 100) / 100, hora };
+  entries[hoy] = { valor: Math.floor(valorKWh), hora };
   if (existente && existente.foto) entries[hoy].foto = existente.foto; // no se pierde una foto ya adjuntada
   await ref.set({ datos: { [claveEntries]: JSON.stringify(entries) } }, { merge: true });
 }
@@ -201,7 +201,7 @@ async function main() {
   console.log(`  Hoy (${hoy}) pertenece a ${mes} ${year}.`);
 
   await guardarLecturaDeHoy(year, mes, hoy, hora, valorKWh);
-  console.log(`✅ Lectura de ${hoy} guardada: ${valorKWh.toFixed(2)} kWh.`);
+  console.log(`✅ Lectura de ${hoy} guardada: ${Math.floor(valorKWh)} kWh (sin decimales).`);
 }
 
 main().catch(e => {
