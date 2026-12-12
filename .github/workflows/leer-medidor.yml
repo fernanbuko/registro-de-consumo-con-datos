@@ -1,9 +1,13 @@
-name: Leer medidor Tuya y guardar lectura diaria
+name: Leer medidores Tuya y guardar lecturas diarias
 
 # Se dispara desde afuera (cron-job.org) llamando a la API de GitHub a la
 # hora exacta todos los días — más confiable que el "schedule" interno de
 # GitHub, que puede atrasarse o saltarse una corrida si hay mucha carga.
 # "workflow_dispatch" se deja para poder probarlo a mano desde Actions.
+#
+# Multi-usuario: revisa TODAS las cuentas y procesa los perfiles con un
+# medidor Tuya conectado (configurado desde la app, en Ajustes) — no hace
+# falta agregar secretos nuevos por cada cliente.
 on:
   workflow_dispatch: {}
   repository_dispatch:
@@ -25,13 +29,10 @@ jobs:
         run: npm install firebase-admin
         working-directory: robot
 
-      - name: Leer el medidor y guardar la lectura de hoy
+      - name: Leer los medidores y guardar las lecturas de hoy
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
-          FIREBASE_UID: ${{ secrets.FIREBASE_UID }}
           TUYA_CLIENT_ID: ${{ secrets.TUYA_CLIENT_ID }}
           TUYA_CLIENT_SECRET: ${{ secrets.TUYA_CLIENT_SECRET }}
-          TUYA_DEVICE_ID: ${{ secrets.TUYA_DEVICE_ID }}
-          TUYA_OFFSET_KWH: ${{ secrets.TUYA_OFFSET_KWH }}
         run: node leer-medidor.js
         working-directory: robot

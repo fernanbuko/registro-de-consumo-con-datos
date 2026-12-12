@@ -1248,7 +1248,7 @@ async function borrarDatosDePerfil(id){
       claves.push(`pago:${id}:${year}:${mes}`);
     }
   }
-  claves.push(`years:${id}`, `future_overrides:${id}`, `es_tercera_edad:${id}`, `ciudad:${id}`, `bomberos_manual:${id}`, `papelera:${id}`);
+  claves.push(`years:${id}`, `future_overrides:${id}`, `es_tercera_edad:${id}`, `ciudad:${id}`, `bomberos_manual:${id}`, `papelera:${id}`, `tuya_config:${id}`);
   await storageDeleteMuchos(claves);
 }
 
@@ -1738,6 +1738,32 @@ function fechaLimitePago(hasta){
   let anio = d.getFullYear();
   if(mesNum > 12){ mesNum -= 12; anio += 1; }
   return `${anio}-${String(mesNum).padStart(2,'0')}-05`;
+}
+
+// ---- Medidor Inteligente (Tuya): deja pedida una calibración, que el robot
+// (robot/leer-medidor.js, corre en GitHub Actions) procesa de forma segura —
+// nunca se llama a la API de Tuya directo desde el navegador, porque eso
+// expondría las claves de la cuenta. Una vez calibrado, el robot guarda la
+// configuración en tuya_config:{perfil} y empieza a llenar la lectura diaria
+// solo, sin que el usuario tenga que escribir nada a mano.
+async function loadTuyaConfig(perfil){
+  const v = await storageGet(`tuya_config:${perfil}`);
+  return v ? JSON.parse(v) : null;
+}
+async function solicitarCalibracionTuya(perfil, deviceId, lecturaReal){
+  if(!FIREBASE_UID){
+    alert(LANG==='en' ? 'You need an account (sign in) to use the smart meter.' : 'Necesitas una cuenta (inicia sesión) para usar el medidor inteligente.');
+    return false;
+  }
+  try{
+    await firebase.firestore().collection('usuarios').doc(FIREBASE_UID)
+      .collection('calibracionesPendientes').add({perfil, deviceId, lecturaReal, creadoEn: Date.now()});
+    return true;
+  }catch(e){
+    console.error('Error solicitando calibración del medidor:', e);
+    alert(LANG==='en' ? 'Could not send the request. Try again.' : 'No se pudo enviar la solicitud. Intenta de nuevo.');
+    return false;
+  }
 }
 
 // ---- Papelera de "Deshacer": antes de borrar un mes o un año completo, se guarda aquí
@@ -2856,7 +2882,7 @@ async function renderContent(){
   const pdfBtn = document.getElementById('generarPdfBtn');
   if(pdfBtn) pdfBtn.style.display = currentTab==="Ajustes" ? "none" : "";
   try{
-    if(currentTab==="Ajustes"){ el.innerHTML = ajustesHTML(); attachAjustesEvents(); return; }
+    if(currentTab==="Ajustes"){ el.innerHTML = await ajustesHTML(); attachAjustesEvents(); return; }
     if(currentTab==="Resumen Anual"){ el.innerHTML = await resumenHTML(currentYear); await resumenChart(currentYear); attachDiasPendientesEvents(); return; }
     if(currentTab==="Tarifa Eléctrica"){ el.innerHTML = tarifaHTML(); return; }
     el.innerHTML = await monthHTML(currentYear, currentTab);
@@ -2870,7 +2896,8 @@ async function renderContent(){
   }
 }
 
-function ajustesHTML(){
+async function ajustesHTML(){
+  const tuyaConfig = (!MODO_INVITADO && FIREBASE_UID) ? await loadTuyaConfig(PERFIL_ACTIVO) : null;
   return `
   <div class="card">
     <h2>${t('ajustes_title')}</h2>
@@ -2912,6 +2939,31 @@ function ajustesHTML(){
       <button id="exportarCsvBtn" style="width:auto; padding:8px 14px; background:var(--card2); color:var(--text); border:1px solid var(--border);">${LANG==='en'?'📊 Generate Excel':'📊 Generar Excel'}</button>
     </div>
     <div class="note" style="margin-top:6px;">${LANG==='en' ? `Generates the Excel file only for the year you have selected: <b>${currentYear}</b> (change it with the year tabs above).` : `Genera el Excel solo del año en el que estás parado: <b>${currentYear}</b> (cámbialo con las pestañas de año de arriba).`}</div>
+  </div>
+
+  <div class="card">
+    <h2>⚡ ${LANG==='en' ? 'Smart Meter (Tuya)' : 'Medidor Inteligente (Tuya)'}</h2>
+    ${(MODO_INVITADO || !FIREBASE_UID) ? `
+    <div class="note">${LANG==='en' ? 'You need an account (sign in) to connect a smart meter.' : 'Necesitas una cuenta (inicia sesión) para conectar un medidor inteligente.'}</div>
+    ` : `
+    ${tuyaConfig ? `
+    <div class="kv"><span>Device ID</span><span class="v">${tuyaConfig.deviceId}</span></div>
+    <div class="kv"><span>${LANG==='en'?'Calibration offset':'Offset de calibración'}</span><span class="v">${tuyaConfig.offsetKWh.toFixed(2)} kWh</span></div>
+    <div class="note" style="margin:10px 0;">${LANG==='en'
+      ? 'Your meter is already connected — the daily reading fills in on its own. If you need to recalibrate (e.g. you replaced the meter), use the form below again.'
+      : 'Tu medidor ya está conectado — la lectura diaria se llena sola. Si necesitas recalibrarlo (ej. cambiaste el medidor), usa el formulario de abajo otra vez.'}</div>
+    ` : `
+    <div class="note" style="margin-bottom:10px;">${LANG==='en'
+      ? 'To connect your smart meter, first ask to have your Smart Life account linked to the project — you\'ll get a "Device ID". Then fill it in here along with the current real reading of your physical meter, to calibrate it.'
+      : 'Para conectar tu medidor inteligente, primero pide que vinculen tu cuenta de Smart Life al proyecto — te darán un "Device ID". Luego complétalo aquí junto con la lectura actual real de tu medidor físico, para calibrarlo.'}</div>
+    `}
+    <label style="font-size:.75rem; color:var(--sub); display:block; margin-bottom:3px;">Device ID</label>
+    <input type="text" id="tuyaDeviceIdInput" value="${tuyaConfig ? tuyaConfig.deviceId : ''}" placeholder="Ej: eb645770b2b33ffd9d5cmw" style="width:100%; margin-bottom:10px; padding:8px 10px; border-radius:6px; border:1px solid var(--border); background:var(--card2); color:var(--text);">
+    <label style="font-size:.75rem; color:var(--sub); display:block; margin-bottom:3px;">${LANG==='en' ? 'Current real reading of your physical meter (kWh)' : 'Lectura actual real de tu medidor físico (kWh)'}</label>
+    <input type="number" step="0.01" id="tuyaLecturaRealInput" placeholder="Ej: 18217" style="width:100%; margin-bottom:10px; padding:8px 10px; border-radius:6px; border:1px solid var(--border); background:var(--card2); color:var(--text);">
+    <button id="calibrarTuyaBtn" style="width:auto; padding:8px 14px;">${tuyaConfig ? (LANG==='en'?'Recalibrate':'Recalibrar') : (LANG==='en'?'Connect meter':'Conectar medidor')}</button>
+    <div id="tuyaCalibracionEstado" class="note" style="margin-top:8px;"></div>
+    `}
   </div>
 
   <div class="card" id="datosClienteCard">
@@ -3023,6 +3075,27 @@ function attachAjustesEvents(){
     irALoginBtn.addEventListener('click', ()=>{
       try{ localStorage.removeItem('modo_sin_cuenta'); }catch(e){}
       location.reload();
+    });
+  }
+
+  const calibrarTuyaBtn = document.getElementById('calibrarTuyaBtn');
+  if(calibrarTuyaBtn){
+    calibrarTuyaBtn.addEventListener('click', async ()=>{
+      const deviceId = document.getElementById('tuyaDeviceIdInput').value.trim();
+      const lecturaReal = parseFloat(document.getElementById('tuyaLecturaRealInput').value);
+      const estado = document.getElementById('tuyaCalibracionEstado');
+      if(!deviceId || isNaN(lecturaReal)){
+        alert(LANG==='en' ? 'Fill in the Device ID and the real reading.' : 'Completa el Device ID y la lectura real.');
+        return;
+      }
+      calibrarTuyaBtn.disabled = true;
+      const ok = await solicitarCalibracionTuya(PERFIL_ACTIVO, deviceId, lecturaReal);
+      calibrarTuyaBtn.disabled = false;
+      if(ok && estado){
+        estado.textContent = LANG==='en'
+          ? '✅ Request sent. It will activate on the robot\'s next run (within a few minutes).'
+          : '✅ Solicitud enviada. Se activará en la próxima corrida del robot (unos minutos).';
+      }
     });
   }
 

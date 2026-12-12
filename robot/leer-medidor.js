@@ -1,47 +1,37 @@
 /* ---------------------------------------------------------
-   Robot de lectura automática del medidor Tuya (GitHub Actions)
+   Robot de lectura automática de medidores Tuya (GitHub Actions)
 
-   Todos los días a las 6am (hora Ecuador), este robot:
-   1. Le pregunta a Tuya cuánta energía acumulada ("forward_energy_total")
-      lleva el medidor inteligente.
-   2. Le suma el OFFSET de calibración (la diferencia entre lo que marcaba
-      CNEL y lo que marcaba el Tuya el día que se instaló) — así el número
-      que se guarda sigue coincidiendo con la numeración real de CNEL,
-      aunque el medidor Tuya cuente desde 0.
-   3. Guarda ese valor como la "lectura" de HOY en el mes que corresponda,
-      exactamente en el mismo formato que usa la app (así aparece normal
-      en la tabla de "Lecturas diarias", sin que el usuario tenga que
-      escribir nada a mano).
+   Multi-usuario: revisa TODAS las cuentas de la app (no una sola), y en
+   cada una procesa los perfiles que tengan un medidor Tuya conectado. Usa
+   un único Client ID/Secret de Tuya (el del proyecto de Tuya del dueño de
+   la app) — cada cliente vincula su propia cuenta de Smart Life a ese
+   mismo proyecto (hecho a mano, una vez, desde la consola de Tuya), y
+   desde la app configura su propio Device ID + calibración, sin tocar
+   GitHub ni código.
 
-   Si hoy ya tiene una lectura puesta a mano, el robot la reemplaza por la
-   del medidor (la idea de este robot es justamente no tener que escribirla
-   a mano). Si quieres dejar de automatizarlo, basta con desactivar o
-   borrar este workflow — no afecta nada más de la app.
+   Dos trabajos en cada corrida:
+   1. Procesa calibraciones pendientes: si alguien acaba de conectar su
+      medidor desde Ajustes (dando su Device ID + su lectura real de
+      CNEL), este robot calcula el offset (diferencia entre lo real y lo
+      que marca el Tuya en ese momento) y lo deja guardado — desde ahí
+      ese perfil queda "activo" para el paso 2.
+   2. Para cada perfil con un medidor ya calibrado: le pregunta a Tuya
+      cuánta energía acumulada lleva ("forward_energy_total"), le suma su
+      offset, calcula a qué mes pertenece hoy (con el mismo cálculo de
+      ciclos que usa la app, respetando ajustes de fecha de corte), y
+      guarda la lectura del día — sin pisar un día que ya tenga lectura
+      puesta (ni a mano, ni de una corrida anterior del mismo día).
 ----------------------------------------------------------*/
 
 const crypto = require("crypto");
 const admin = require("firebase-admin");
 
-// ---- Config fija de esta cuenta (no son secretos, solo identifican qué
-// perfil/usuario recibe la lectura automática) ----
-const FIREBASE_UID = process.env.FIREBASE_UID;
-const PERFIL_ACTIVO = "default";
-
-// ---- Secretos de Tuya ----
 const TUYA_CLIENT_ID = process.env.TUYA_CLIENT_ID;
 const TUYA_CLIENT_SECRET = process.env.TUYA_CLIENT_SECRET;
-const TUYA_DEVICE_ID = process.env.TUYA_DEVICE_ID;
 const TUYA_BASE_URL = "https://openapi.tuyaus.com"; // Western America Data Center
 
-// ---- Offset de calibración (kWh) ----
-// Se calculó UNA vez, el día que se instaló el medidor: lectura real de
-// CNEL ese día (18217) menos lo que marcaba el Tuya ese mismo día (0.10).
-// Si en el futuro hace falta recalibrar (ej. el medidor se reemplaza),
-// basta con cambiar este secreto — no hace falta tocar el código.
-const TUYA_OFFSET_KWH = parseFloat(process.env.TUYA_OFFSET_KWH);
-
-if (!FIREBASE_UID || !TUYA_CLIENT_ID || !TUYA_CLIENT_SECRET || !TUYA_DEVICE_ID || isNaN(TUYA_OFFSET_KWH)) {
-  console.error("Falta configurar FIREBASE_UID / TUYA_CLIENT_ID / TUYA_CLIENT_SECRET / TUYA_DEVICE_ID / TUYA_OFFSET_KWH.");
+if (!TUYA_CLIENT_ID || !TUYA_CLIENT_SECRET) {
+  console.error("Falta configurar TUYA_CLIENT_ID / TUYA_CLIENT_SECRET.");
   process.exit(1);
 }
 if (!process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
@@ -53,7 +43,7 @@ admin.initializeApp({ credential: admin.credential.cert(JSON.parse(process.env.F
 const db = admin.firestore();
 
 // ===========================================================
-// Tuya: pedir el access_token y leer el estado del medidor
+// Tuya: pedir el access_token y leer el estado de un medidor
 // ===========================================================
 function sha256Hex(texto) {
   return crypto.createHash("sha256").update(texto, "utf8").digest("hex");
@@ -77,8 +67,8 @@ async function obtenerAccessToken() {
   if (!data.success) throw new Error(`Tuya (token) respondió: ${JSON.stringify(data)}`);
   return data.result.access_token;
 }
-async function obtenerLecturaTotalKWh(accessToken) {
-  const path = `/v1.0/devices/${TUYA_DEVICE_ID}/status`;
+async function obtenerLecturaTotalKWh(accessToken, deviceId) {
+  const path = `/v1.0/devices/${deviceId}/status`;
   const { t, sign } = firmarPeticion({ method: "GET", path, accessToken });
   const res = await fetch(TUYA_BASE_URL + path, {
     headers: { client_id: TUYA_CLIENT_ID, access_token: accessToken, sign, t, sign_method: "HMAC-SHA256" },
@@ -92,9 +82,11 @@ async function obtenerLecturaTotalKWh(accessToken) {
 
 // ===========================================================
 // Mismo cálculo de ciclos de fechas que usa la app (index.html), para
-// saber a qué mes/año pertenece la fecha de hoy. Se porta tal cual para
-// que el robot caiga SIEMPRE en el mismo mes que vería el usuario en la
-// app en ese momento (incluyendo ajustes manuales de fecha de corte).
+// saber a qué mes/año pertenece la fecha de hoy en CADA perfil. Se porta
+// tal cual, parametrizado por perfil (el perfil "default" tiene las 6
+// facturas reales de fábrica + arranca su cadena estimada en Julio 2026;
+// cualquier otro perfil arranca su propia cadena desde el 1 de enero del
+// primer año que tenga guardado).
 // ===========================================================
 const MESES = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
 const DATA = {
@@ -107,28 +99,33 @@ const DATA = {
 };
 const BASE_YEAR = 2026;
 const FUTURE_CYCLE_LEN = 30;
+const ANIO_ACTUAL = new Date().getFullYear();
 
 function addDays(fecha, n) {
   const d = new Date(fecha + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 }
-function getCycleStart() {
-  return addDays(DATA["Junio"].hasta, 1); // PERFIL_ACTIVO es siempre 'default' aquí
+function getCycleStart(perfil, years) {
+  if (perfil === "default") return addDays(DATA["Junio"].hasta, 1);
+  const primerAnio = Math.min(...years, ANIO_ACTUAL);
+  return `${primerAnio}-01-01`;
 }
-function futureSequence(years) {
+function futureSequence(perfil, years) {
   const seq = [];
-  const lastYear = Math.max(BASE_YEAR, ...years) + 1;
-  for (let y = BASE_YEAR; y <= lastYear; y++) {
-    const startIdx = y === BASE_YEAR ? 6 : 0; // en 2026 el perfil real arranca en Julio
+  const esDefault = perfil === "default";
+  const primerAnio = esDefault ? BASE_YEAR : Math.min(...years, ANIO_ACTUAL);
+  const lastYear = Math.max(primerAnio, ...years) + 1;
+  for (let y = primerAnio; y <= lastYear; y++) {
+    const startIdx = (esDefault && y === BASE_YEAR) ? 6 : 0; // en 2026 el perfil real arranca en Julio
     for (let mi = startIdx; mi < 12; mi++) seq.push({ year: y, mes: MESES[mi] });
   }
   return seq;
 }
-function buildFutureRanges(years, overrides) {
+function buildFutureRanges(perfil, years, overrides) {
   const map = {};
-  let cursor = getCycleStart();
-  futureSequence(years).forEach(({ year, mes }) => {
+  let cursor = getCycleStart(perfil, years);
+  futureSequence(perfil, years).forEach(({ year, mes }) => {
     const key = `${year}:${mes}`;
     const override = overrides[key];
     const desde = (override && override.desde) ? override.desde : cursor;
@@ -139,95 +136,139 @@ function buildFutureRanges(years, overrides) {
   return map;
 }
 
-// Fecha de hoy en hora de Ecuador (UTC-5, sin horario de verano) — el
-// cron corre a las 11:00 UTC (6am Ecuador), así que en la práctica ya
-// coincide con la fecha UTC, pero se calcula explícito para no depender
-// de esa coincidencia si el horario del cron cambiara.
+// Fecha/hora de hoy en hora de Ecuador (UTC-5, sin horario de verano).
 function hoyEnEcuador() {
-  const ahoraUTC = new Date();
-  const ecuador = new Date(ahoraUTC.getTime() - 5 * 60 * 60 * 1000);
+  const ecuador = new Date(Date.now() - 5 * 60 * 60 * 1000);
   return ecuador.toISOString().slice(0, 10);
 }
 function horaEnEcuador() {
-  const ahoraUTC = new Date();
-  const ecuador = new Date(ahoraUTC.getTime() - 5 * 60 * 60 * 1000);
+  const ecuador = new Date(Date.now() - 5 * 60 * 60 * 1000);
   return ecuador.toISOString().slice(11, 16);
 }
 
-async function encontrarMesDeHoy(hoy) {
-  for (const mes of MESES) {
-    if (DATA[mes] && hoy >= DATA[mes].desde && hoy <= DATA[mes].hasta) {
-      return { year: BASE_YEAR, mes };
+async function encontrarMesDeHoy(usuarioRef, perfil, hoy) {
+  if (perfil === "default") {
+    for (const mes of MESES) {
+      if (DATA[mes] && hoy >= DATA[mes].desde && hoy <= DATA[mes].hasta) {
+        return { year: BASE_YEAR, mes };
+      }
     }
   }
-  const ref = db.collection("usuarios").doc(FIREBASE_UID);
-  const yearsDoc = await ref.get();
-  const datos = yearsDoc.exists ? (yearsDoc.data().datos || {}) : {};
-  const years = datos[`years:${PERFIL_ACTIVO}`] ? JSON.parse(datos[`years:${PERFIL_ACTIVO}`]) : [BASE_YEAR];
-  const overrides = datos[`future_overrides:${PERFIL_ACTIVO}`] ? JSON.parse(datos[`future_overrides:${PERFIL_ACTIVO}`]) : {};
-  const rangos = buildFutureRanges(years, overrides);
+  const snap = await usuarioRef.get();
+  const datos = snap.exists ? (snap.data().datos || {}) : {};
+  const years = datos[`years:${perfil}`] ? JSON.parse(datos[`years:${perfil}`]) : [perfil === "default" ? BASE_YEAR : ANIO_ACTUAL];
+  const overrides = datos[`future_overrides:${perfil}`] ? JSON.parse(datos[`future_overrides:${perfil}`]) : {};
+  const rangos = buildFutureRanges(perfil, years, overrides);
   for (const [key, rango] of Object.entries(rangos)) {
     if (hoy >= rango.desde && hoy <= rango.hasta) {
       const [yearStr, mes] = key.split(":");
       const year = parseInt(yearStr);
       // Si el ciclo ya cruzó a un año que todavía no está "agregado" en la
-      // app (el usuario no le dio a "+ Agregar año"), se agrega solo —
-      // así la pestaña de ese año aparece en la app sin que nadie tenga
-      // que acordarse de hacerlo a mano antes de que llegue la fecha.
+      // app (nadie le dio a "+ Agregar año"), se agrega solo — así la
+      // pestaña de ese año aparece en la app sin que nadie tenga que
+      // acordarse de hacerlo antes de que llegue la fecha.
       if (!years.includes(year)) {
         const nuevosYears = [...years, year].sort((a, b) => a - b);
-        await ref.set({ datos: { [`years:${PERFIL_ACTIVO}`]: JSON.stringify(nuevosYears) } }, { merge: true });
-        console.log(`  ℹ️ Se agregó automáticamente el año ${year} (no estaba creado todavía en la app).`);
+        await usuarioRef.set({ datos: { [`years:${perfil}`]: JSON.stringify(nuevosYears) } }, { merge: true });
+        console.log(`    ℹ️ Se agregó automáticamente el año ${year} (no estaba creado todavía).`);
       }
       return { year, mes };
     }
   }
-  throw new Error(`No se encontró a qué mes pertenece la fecha ${hoy} (revisa los años/ajustes de corte en la app).`);
+  throw new Error(`No se encontró a qué mes pertenece la fecha ${hoy}.`);
 }
 
-async function guardarLecturaDeHoy(year, mes, hoy, hora, valorKWh) {
-  const claveEntries = `lecturas:${PERFIL_ACTIVO}:${year}:${mes}`;
-  const ref = db.collection("usuarios").doc(FIREBASE_UID);
-  const snap = await ref.get();
+async function guardarLecturaDeHoy(usuarioRef, perfil, year, mes, hoy, hora, valorKWh) {
+  const claveEntries = `lecturas:${perfil}:${year}:${mes}`;
+  const snap = await usuarioRef.get();
   const datos = snap.exists ? (snap.data().datos || {}) : {};
   const entries = datos[claveEntries] ? JSON.parse(datos[claveEntries]) : {};
   const existente = entries[hoy];
   // Si hoy ya tiene una lectura puesta (del robot en un intento anterior del
-  // mismo día, o puesta a mano), no se sobreescribe — así los reintentos de
-  // respaldo (por si hubo un corte de luz a las 6am) nunca duplican ni
-  // dañan un valor que ya quedó bien guardado.
+  // mismo día, o a mano), no se sobreescribe — así los reintentos de
+  // respaldo (por si hubo un corte de luz) nunca duplican ni dañan un
+  // valor que ya quedó bien guardado.
   if (existente && existente.valor !== undefined && existente.valor !== null) {
     return false;
   }
   entries[hoy] = { valor: Math.floor(valorKWh), hora };
   if (existente && existente.foto) entries[hoy].foto = existente.foto; // no se pierde una foto ya adjuntada
-  await ref.set({ datos: { [claveEntries]: JSON.stringify(entries) } }, { merge: true });
+  await usuarioRef.set({ datos: { [claveEntries]: JSON.stringify(entries) } }, { merge: true });
   return true;
+}
+
+// ===========================================================
+// Calibración: cuando alguien conecta su medidor desde Ajustes, la app
+// deja una solicitud en usuarios/{uid}/calibracionesPendientes con
+// {perfil, deviceId, lecturaReal}. Este robot calcula el offset y lo
+// deja guardado en tuya_config:{perfil} — desde ahí ese perfil queda
+// "activo" para la lectura diaria automática.
+// ===========================================================
+async function procesarCalibracionesPendientes(usuarioRef, accessToken) {
+  let snap;
+  try {
+    snap = await usuarioRef.collection("calibracionesPendientes").get();
+  } catch (e) {
+    return; // la colección puede no existir todavía, no es un error
+  }
+  if (snap.empty) return;
+  for (const doc of snap.docs) {
+    const { perfil, deviceId, lecturaReal } = doc.data();
+    try {
+      const lecturaTuya = await obtenerLecturaTotalKWh(accessToken, deviceId);
+      const offsetKWh = lecturaReal - lecturaTuya;
+      await usuarioRef.set({ datos: { [`tuya_config:${perfil}`]: JSON.stringify({ deviceId, offsetKWh }) } }, { merge: true });
+      await doc.ref.delete();
+      console.log(`    ✅ [${perfil}] Calibrado: device ${deviceId}, offset ${offsetKWh.toFixed(2)} kWh.`);
+    } catch (e) {
+      console.error(`    ❌ [${perfil}] Error calibrando (device ${deviceId}): ${e.message}`);
+    }
+  }
+}
+
+// Procesa todos los perfiles de UN usuario que ya tengan un medidor
+// calibrado (tuya_config:{perfil} guardado).
+async function procesarLecturasDelUsuario(usuarioRef, accessToken) {
+  const snap = await usuarioRef.get();
+  const datos = snap.exists ? (snap.data().datos || {}) : {};
+  const configuraciones = Object.keys(datos)
+    .filter(k => k.startsWith("tuya_config:"))
+    .map(k => ({ perfil: k.slice("tuya_config:".length), config: JSON.parse(datos[k]) }));
+
+  for (const { perfil, config } of configuraciones) {
+    try {
+      const lecturaTuya = await obtenerLecturaTotalKWh(accessToken, config.deviceId);
+      const valorKWh = lecturaTuya + config.offsetKWh;
+      const hoy = hoyEnEcuador();
+      const hora = horaEnEcuador();
+      const { year, mes } = await encontrarMesDeHoy(usuarioRef, perfil, hoy);
+      const guardado = await guardarLecturaDeHoy(usuarioRef, perfil, year, mes, hoy, hora, valorKWh);
+      if (guardado) {
+        console.log(`    ✅ [${perfil}] ${hoy} (${mes} ${year}): ${Math.floor(valorKWh)} kWh.`);
+      } else {
+        console.log(`    ℹ️ [${perfil}] ${hoy} ya tenía lectura — no se sobreescribe.`);
+      }
+    } catch (e) {
+      console.error(`    ❌ [${perfil}] Error leyendo el medidor: ${e.message}`);
+    }
+  }
 }
 
 async function main() {
   console.log("Pidiendo access_token a Tuya...");
   const accessToken = await obtenerAccessToken();
 
-  console.log("Leyendo el medidor...");
-  const lecturaTuya = await obtenerLecturaTotalKWh(accessToken);
-  const valorKWh = lecturaTuya + TUYA_OFFSET_KWH;
-  console.log(`  Tuya: ${lecturaTuya.toFixed(2)} kWh + offset ${TUYA_OFFSET_KWH.toFixed(2)} = ${valorKWh.toFixed(2)} kWh`);
-
-  const hoy = hoyEnEcuador();
-  const hora = horaEnEcuador();
-  const { year, mes } = await encontrarMesDeHoy(hoy);
-  console.log(`  Hoy (${hoy}) pertenece a ${mes} ${year}.`);
-
-  const guardado = await guardarLecturaDeHoy(year, mes, hoy, hora, valorKWh);
-  if (guardado) {
-    console.log(`✅ Lectura de ${hoy} guardada: ${Math.floor(valorKWh)} kWh (sin decimales).`);
-  } else {
-    console.log(`ℹ️ ${hoy} ya tenía una lectura guardada — no se sobreescribe (este intento era de respaldo).`);
+  const usuarios = await db.collection("usuarios").listDocuments();
+  console.log(`Revisando ${usuarios.length} cuenta(s)...`);
+  for (const usuarioRef of usuarios) {
+    console.log(`  Cuenta ${usuarioRef.id}:`);
+    await procesarCalibracionesPendientes(usuarioRef, accessToken);
+    await procesarLecturasDelUsuario(usuarioRef, accessToken);
   }
+  console.log("Listo.");
 }
 
 main().catch(e => {
-  console.error("❌ Error:", e.message);
+  console.error("❌ Error general del robot:", e.message);
   process.exit(1);
 });
