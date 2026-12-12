@@ -160,7 +160,8 @@ async function encontrarMesDeHoy(hoy) {
       return { year: BASE_YEAR, mes };
     }
   }
-  const yearsDoc = await db.collection("usuarios").doc(FIREBASE_UID).get();
+  const ref = db.collection("usuarios").doc(FIREBASE_UID);
+  const yearsDoc = await ref.get();
   const datos = yearsDoc.exists ? (yearsDoc.data().datos || {}) : {};
   const years = datos[`years:${PERFIL_ACTIVO}`] ? JSON.parse(datos[`years:${PERFIL_ACTIVO}`]) : [BASE_YEAR];
   const overrides = datos[`future_overrides:${PERFIL_ACTIVO}`] ? JSON.parse(datos[`future_overrides:${PERFIL_ACTIVO}`]) : {};
@@ -168,7 +169,17 @@ async function encontrarMesDeHoy(hoy) {
   for (const [key, rango] of Object.entries(rangos)) {
     if (hoy >= rango.desde && hoy <= rango.hasta) {
       const [yearStr, mes] = key.split(":");
-      return { year: parseInt(yearStr), mes };
+      const year = parseInt(yearStr);
+      // Si el ciclo ya cruzó a un año que todavía no está "agregado" en la
+      // app (el usuario no le dio a "+ Agregar año"), se agrega solo —
+      // así la pestaña de ese año aparece en la app sin que nadie tenga
+      // que acordarse de hacerlo a mano antes de que llegue la fecha.
+      if (!years.includes(year)) {
+        const nuevosYears = [...years, year].sort((a, b) => a - b);
+        await ref.set({ datos: { [`years:${PERFIL_ACTIVO}`]: JSON.stringify(nuevosYears) } }, { merge: true });
+        console.log(`  ℹ️ Se agregó automáticamente el año ${year} (no estaba creado todavía en la app).`);
+      }
+      return { year, mes };
     }
   }
   throw new Error(`No se encontró a qué mes pertenece la fecha ${hoy} (revisa los años/ajustes de corte en la app).`);
