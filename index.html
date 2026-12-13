@@ -3335,6 +3335,27 @@ async function ajustesHTML(){
     `}
   </div>
 
+  ${(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) ? `
+  <div class="card">
+    <h2>🔔 Notificaciones</h2>
+    <label style="font-size:.75rem; color:var(--sub); display:block; margin-bottom:3px;">Recordarme registrar la lectura del día</label>
+    <select id="notifRecordatorioSelect" style="margin-bottom:10px;">
+      <option value="false">No</option>
+      <option value="true">Sí</option>
+    </select>
+    <div style="margin-bottom:14px;">
+      <label style="font-size:.75rem; color:var(--sub); display:block; margin-bottom:3px;">Hora del recordatorio</label>
+      <input type="time" id="notifHoraInput" style="padding:8px 10px; border-radius:6px; border:1px solid var(--border); background:var(--card2); color:var(--text);">
+    </div>
+    <label style="font-size:.75rem; color:var(--sub); display:block; margin-bottom:3px;">Avisarme de pagos próximos a vencer o vencidos</label>
+    <select id="notifPagosSelect" style="margin-bottom:10px;">
+      <option value="false">No</option>
+      <option value="true">Sí</option>
+    </select>
+    <div class="note">Estos avisos llegan aunque tengas la app cerrada.</div>
+  </div>
+  ` : ''}
+
   <div class="card">
     <h2>${LANG==='en' ? 'Before Sharing This App' : 'Antes de Compartir Esta App'}</h2>
     <div class="note" style="margin-bottom:12px;">${LANG==='en'
@@ -3522,6 +3543,25 @@ function attachAjustesEvents(){
   const compartirBtnAjustes = document.getElementById('compartirAppBtnAjustes');
   if(compartirBtnAjustes){
     compartirBtnAjustes.addEventListener('click', iniciarFlujoCompartir);
+  }
+
+  const notifRecordatorioSelect = document.getElementById('notifRecordatorioSelect');
+  if(notifRecordatorioSelect){
+    const prefs = leerPrefsNotif();
+    notifRecordatorioSelect.value = String(prefs.activo);
+    document.getElementById('notifHoraInput').value = prefs.hora;
+    document.getElementById('notifPagosSelect').value = String(prefs.pagos);
+    const onCambioNotif = async ()=>{
+      guardarPrefsNotif({
+        activo: notifRecordatorioSelect.value === 'true',
+        hora: document.getElementById('notifHoraInput').value || '20:00',
+        pagos: document.getElementById('notifPagosSelect').value === 'true',
+      });
+      await sincronizarNotificaciones();
+    };
+    notifRecordatorioSelect.addEventListener('change', onCambioNotif);
+    document.getElementById('notifHoraInput').addEventListener('change', onCambioNotif);
+    document.getElementById('notifPagosSelect').addEventListener('change', onCambioNotif);
   }
 }
 
@@ -3767,7 +3807,10 @@ function pagosCardMarkup(year, pagosPendientes){
   `;
 }
 
-async function buildPagosCardHTML(year){
+// Calcula qué meses de un año quedaron sin marcar como pagados después de terminar
+// su periodo de facturación. La usan tanto la tarjeta de "Pago de Facturas" como el
+// recordatorio por notificaciones (para no repetir la misma lógica dos veces).
+async function calcularPagosPendientes(year){
   const hoy = todayISO();
   const [todosC, todosPago, todosFacturaFoto] = await Promise.all([
     Promise.all(MESES.map(mes => computeMonth(year, mes))),
@@ -3782,6 +3825,11 @@ async function buildPagosCardHTML(year){
     const limitePago = fechaLimitePago(hasta);
     pagosPendientes.push({mes, limitePago, vencido: hoy > limitePago, tieneFactura: !!todosFacturaFoto[mi]});
   });
+  return pagosPendientes;
+}
+
+async function buildPagosCardHTML(year){
+  const pagosPendientes = await calcularPagosPendientes(year);
   return pagosCardMarkup(year, pagosPendientes);
 }
 
@@ -4254,10 +4302,12 @@ function iniciarSubidaFacturaPendiente(year, mes){
 async function marcarPagadoDesdeFacturas(year, mes){
   await savePago(year, mes, {pagado:true, fecha: todayISO()});
   renderContent();
+  sincronizarNotificaciones();
 }
 async function marcarNoPagadoDesdeFacturas(year, mes){
   await savePago(year, mes, {pagado:false, fecha:null});
   renderContent();
+  sincronizarNotificaciones();
 }
 
 function attachGraficasEvents(){
@@ -5358,6 +5408,7 @@ function entrarAlApp(irADatosCliente){
     irADatosCliente = true;
   }
   renderYearTabs(); renderSpecialTabs(); renderTabs(); renderContent();
+  sincronizarNotificaciones();
   try{ history.pushState({screen:'app', tab: currentTab, year: currentYear}, '', '#'+encodeURIComponent(currentTab)); }catch(e){ /* se ignora si no está permitido */ }
   if(irADatosCliente){
     const card = document.getElementById('datosClienteCard');
@@ -5552,6 +5603,110 @@ function mostrarBannerActualizacionApp(buildRemoto){
     banner.style.display = 'none';
     try{ localStorage.setItem('apk_update_descartado', String(buildRemoto)); }catch(e){}
   };
+  // Además del banner, se intenta mandar una notificación (llega aunque la app esté
+  // cerrada). Si no hay permiso o el plugin no está, simplemente no pasa nada.
+  try{
+    if(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications){
+      window.Capacitor.Plugins.LocalNotifications.schedule({ notifications: [{
+        id: 9999,
+        title: 'Registro de Consumo Eléctrico',
+        body: 'Hay una nueva versión de la app disponible para instalar.',
+        schedule: { at: new Date(Date.now() + 1000) },
+      }]}).catch(()=>{});
+    }
+  }catch(e){ /* sin permiso o plugin no disponible: no pasa nada, ya está el banner */ }
+}
+
+// --- Notificaciones locales (recordatorio diario + avisos de pago) -----------------
+// Preferencias guardadas en este dispositivo (no en la nube: cada celular decide sus
+// propios recordatorios, igual que el tema claro/oscuro del navegador).
+function leerPrefsNotif(){
+  let activo = false, pagos = false, hora = '20:00';
+  try{
+    activo = localStorage.getItem('notif_recordatorio_activo') === 'true';
+    pagos = localStorage.getItem('notif_pagos_activo') === 'true';
+    hora = localStorage.getItem('notif_recordatorio_hora') || '20:00';
+  }catch(e){ /* sin localStorage: se queda con los valores por defecto */ }
+  return {activo, pagos, hora};
+}
+function guardarPrefsNotif({activo, pagos, hora}){
+  try{
+    localStorage.setItem('notif_recordatorio_activo', String(activo));
+    localStorage.setItem('notif_pagos_activo', String(pagos));
+    localStorage.setItem('notif_recordatorio_hora', hora);
+  }catch(e){ /* se ignora */ }
+}
+
+async function pedirPermisoNotificaciones(){
+  if(!(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications)) return false;
+  try{
+    const { LocalNotifications } = window.Capacitor.Plugins;
+    const estado = await LocalNotifications.checkPermissions();
+    if(estado.display === 'granted') return true;
+    const pedido = await LocalNotifications.requestPermissions();
+    return pedido.display === 'granted';
+  }catch(e){ return false; }
+}
+
+const NOTIF_ID_RECORDATORIO_DIARIO = 1001;
+const NOTIF_ID_PAGO_BASE = 2000; // reserva 2000-2047 (24 meses x 2 notificaciones cada uno)
+
+// Recalcula y vuelve a programar todas las notificaciones según las preferencias
+// guardadas y los pagos pendientes actuales. Se llama cada vez que algo pudo haber
+// cambiado: al abrir la app, al cambiar las preferencias, o al marcar un pago.
+async function sincronizarNotificaciones(){
+  try{
+    if(!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) return;
+    if(!(window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications)) return;
+    const { LocalNotifications } = window.Capacitor.Plugins;
+    const prefs = leerPrefsNotif();
+
+    await LocalNotifications.cancel({ notifications: [{id: NOTIF_ID_RECORDATORIO_DIARIO}] }).catch(()=>{});
+    const idsPago = []; for(let i=0;i<48;i++) idsPago.push(NOTIF_ID_PAGO_BASE + i);
+    await LocalNotifications.cancel({ notifications: idsPago.map(id=>({id})) }).catch(()=>{});
+
+    if(!prefs.activo && !prefs.pagos) return;
+    const permiso = await pedirPermisoNotificaciones();
+    if(!permiso) return;
+
+    if(prefs.activo){
+      const [hh, mm] = (prefs.hora||'20:00').split(':').map(n=>parseInt(n,10));
+      await LocalNotifications.schedule({ notifications: [{
+        id: NOTIF_ID_RECORDATORIO_DIARIO,
+        title: 'Registro de Consumo Eléctrico',
+        body: 'No olvides registrar tu lectura de hoy ⚡',
+        schedule: { on: { hour: isNaN(hh)?20:hh, minute: isNaN(mm)?0:mm } },
+      }]});
+    }
+
+    if(prefs.pagos && !MODO_INVITADO){
+      const pendientes = await calcularPagosPendientes(currentYear || new Date().getFullYear());
+      const porAgendar = [];
+      let idx = 0;
+      for(const p of pendientes){
+        if(idx >= 24) break;
+        const limite = new Date(p.limitePago + 'T09:00:00');
+        const tresAntes = new Date(limite.getTime() - 3*24*60*60*1000);
+        if(tresAntes.getTime() > Date.now()){
+          porAgendar.push({ id: NOTIF_ID_PAGO_BASE + idx*2, title: 'Pago próximo a vencer', body: `El pago de ${mesLabel(p.mes)} vence el ${fmtDate(p.limitePago)}.`, schedule: { at: tresAntes } });
+        }
+        if(limite.getTime() > Date.now()){
+          porAgendar.push({ id: NOTIF_ID_PAGO_BASE + idx*2 + 1, title: 'Pago vence hoy', body: `Hoy vence el pago de ${mesLabel(p.mes)}.`, schedule: { at: limite } });
+        } else if(p.vencido){
+          // Ya vencido: un solo aviso inmediato (no se repite cada vez que se abre la app).
+          const clave = `notif_pago_vencido_avisado_${p.mes}_${p.limitePago}`;
+          let avisado = false;
+          try{ avisado = localStorage.getItem(clave) === 'true'; }catch(e){}
+          if(!avisado){
+            porAgendar.push({ id: NOTIF_ID_PAGO_BASE + idx*2 + 1, title: 'Pago vencido', body: `El pago de ${mesLabel(p.mes)} está vencido.`, schedule: { at: new Date(Date.now()+1500) } });
+            try{ localStorage.setItem(clave, 'true'); }catch(e){}
+          }
+        }
+        idx++;
+      }
+      if(porAgendar.length) await LocalNotifications.schedule({ notifications: porAgendar });
+    }
+  }catch(e){ console.error('No se pudieron programar las notificaciones:', e); }
 }
 
 (async function init(){
