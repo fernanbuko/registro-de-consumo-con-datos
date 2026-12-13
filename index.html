@@ -349,7 +349,7 @@
     <button id="searchIconBtn" title="Buscar" style="width:auto; flex:0 0 auto; padding:8px 10px; font-size:1.1rem; line-height:1; background:var(--card2); color:var(--text); border:1px solid var(--border); border-radius:8px; cursor:pointer;">🔍</button>
   </div>
   <div style="display:flex; align-items:center; gap:8px; margin-top:14px; margin-bottom:14px; flex-wrap:wrap;">
-    <button id="generarPdfBtn" title="Si estás viendo un mes, genera el reporte solo de ese mes. Si estás en Resumen Anual o Tarifa Eléctrica, genera el reporte completo del año." style="width:auto; padding:7px 12px; font-size:.78rem; background:var(--card2); color:var(--text); border:1px solid var(--border);">🖨️ Generar reporte PDF</button>
+    <button id="generarPdfBtn" title="Si estás viendo un mes, genera el reporte solo de ese mes. Si estás en Resumen Anual, genera el reporte completo del año." style="width:auto; padding:7px 12px; font-size:.78rem; background:var(--card2); color:var(--text); border:1px solid var(--border);">🖨️ Generar reporte PDF</button>
   </div>
   <div class="tabs" id="yearTabs" style="display:none;"></div>
   <div class="tabs" id="specialTabs" style="display:none;"></div>
@@ -1488,7 +1488,7 @@ const I18N = {
   es: {
     app_title: "⚡ Registro de Consumo Eléctrico",
     app_sub: "Cuenta 200046459737 · Réplica exacta del Excel: mismos meses, mismas fórmulas, misma tarifa",
-    tab_ajustes: "Ajustes", tab_resumen: "Resumen Anual", tab_tarifa: "Tarifa Eléctrica",
+    tab_ajustes: "Ajustes", tab_resumen: "Resumen Anual",
     btn_export: "📥 Exportar respaldo (JSON)", btn_import: "📤 Importar respaldo (JSON)", btn_pdf: "🖨️ Generar reporte PDF",
     theme_light: "☀️ Modo claro", theme_dark: "🌙 Modo oscuro",
     lbl_date_format: "Formato de fecha:", lbl_tercera_edad: "¿Adulto Mayor (Tercera Edad)?",
@@ -1507,7 +1507,7 @@ const I18N = {
   en: {
     app_title: "⚡ Electricity Consumption Log",
     app_sub: "Account 200046459737 · Exact replica of the Excel: same months, same formulas, same tariff",
-    tab_ajustes: "Settings", tab_resumen: "Annual Summary", tab_tarifa: "Electricity Tariff",
+    tab_ajustes: "Settings", tab_resumen: "Annual Summary",
     btn_export: "📥 Export backup (JSON)", btn_import: "📤 Import backup (JSON)", btn_pdf: "🖨️ Generate PDF report",
     theme_light: "☀️ Light mode", theme_dark: "🌙 Dark mode",
     lbl_date_format: "Date format:", lbl_tercera_edad: "Senior citizen (65+)?",
@@ -2162,7 +2162,7 @@ function tarifaAplicadaHTML(){
       <tr><td>Bomberos (fijo)</td><td>${money(FIXED.bomberos)}</td></tr>
       <tr><td>Subsidio Ley Adulto Mayor (fijo, se resta)</td><td>${money(FIXED.subsidio_adulto)}</td></tr>
     </table>
-    <div class="small">Calculada con el promedio real observado en las facturas reales de esta cuenta (ver hoja/pestaña "Tarifa Eléctrica").</div>`;
+    <div class="small">Calculada con el promedio real observado en las facturas reales de esta cuenta.</div>`;
 }
 
 async function construirReportePDF(){
@@ -2590,7 +2590,7 @@ async function compararConMesAnterior(year, mes, diasTranscurridos){
 
 let currentYear = BASE_YEAR;
 let currentTab = "Resumen Anual";
-const SPECIAL_TABS = ["Resumen Anual","Tarifa Eléctrica"];
+const SPECIAL_TABS = ["Resumen Anual"];
 const ALL_TABS = MESES;
 
 function datosClienteCompletos(){
@@ -2743,7 +2743,6 @@ async function deleteYear(year){
 function tabLabel(name){
   if(name==="Ajustes") return t('tab_ajustes');
   if(name==="Resumen Anual") return t('tab_resumen');
-  if(name==="Tarifa Eléctrica") return t('tab_tarifa');
   return mesLabel(name);
 }
 function renderSpecialTabs(){
@@ -2816,7 +2815,6 @@ function normalizarBusqueda(s){
 function listaDestinosBuscables(){
   const items = [];
   items.push({icono:'📊', label: t('tab_resumen'), tab: "Resumen Anual", year: currentYear});
-  items.push({icono:'💲', label: t('tab_tarifa'), tab: "Tarifa Eléctrica", year: currentYear});
   YEARS.forEach(year=>{
     MESES.forEach(mes=>{
       items.push({icono:'🗓️', label: `${mesLabel(mes)} ${year}`, tab: mes, year: year});
@@ -2889,10 +2887,6 @@ function renderDrawer(){
     title.textContent = LANG==='en' ? 'Menu' : 'Menú';
     title.style.cssText = 'font-weight:800; font-size:1.05rem; margin-bottom:14px;';
     panel.appendChild(title);
-
-    panel.appendChild(drawerRow(`💲 ${t('tab_tarifa')}`, ()=>{
-      closeDrawer(); navegarA("Tarifa Eléctrica");
-    }, {active: currentTab==="Tarifa Eléctrica"}));
 
     const perfilesDivider = document.createElement('div');
     perfilesDivider.textContent = LANG==='en' ? 'PROFILES' : 'PERFILES';
@@ -2996,7 +2990,6 @@ async function renderContent(){
   try{
     if(currentTab==="Ajustes"){ el.innerHTML = await ajustesHTML(); attachAjustesEvents(); return; }
     if(currentTab==="Resumen Anual"){ el.innerHTML = await resumenHTML(currentYear); attachDiasPendientesEvents(); return; }
-    if(currentTab==="Tarifa Eléctrica"){ el.innerHTML = tarifaHTML(); return; }
     if(currentTab==="Facturas"){ el.innerHTML = await facturasHTML(currentYear); attachFacturasEvents(); return; }
     if(currentTab==="Gráficas"){
       if(graficasEstado.year === null){
@@ -4065,56 +4058,6 @@ function attachGraficasEvents(){
       refrescarGraficas();
     });
   }
-}
-
-function tarifaHTML(){
-  const {tarifaProm, subsidioProm, alumbradoFijo, alumbradoTasa} = tarifaPromedios();
-  let histRows = "";
-  HIST_MESES.forEach(m=>{
-    const d = DATA[m];
-    histRows += `<tr>
-      <td>${m}</td><td>${kwh(d.consumo)}</td><td>${money(d.valor_consumo)}</td>
-      <td>${rate(d.valor_consumo/d.consumo)}</td>
-      <td>${money(d.subsidio_cruzado)}</td><td>${rate(d.subsidio_cruzado/d.consumo)}</td>
-      <td>${money(d.alumbrado)}</td><td>${rate(d.alumbrado/d.consumo)}</td>
-    </tr>`;
-  });
-  return `
-  <div class="card">
-    <h2>Tarifa Eléctrica de Ecuador aplicada a esta cuenta</h2>
-    <div class="estado pend">⚠️ Los promedios de esta página se calcularon <b>una sola vez</b> con las 6 primeras facturas reales (Enero-Junio 2026) y <b>no cambian</b> aunque agregues o factures más meses — son la base fija que usa el Simulador para todos los meses futuros.</div>
-    <h3>Componentes fijos (no dependen del kWh)</h3>
-    <div class="kv"><span>Comercialización mensual</span><span class="v blue">${money(FIXED.comercial)}</span></div>
-    <div class="kv"><span>${LANG==='en' ? `Fire Dept. Fee${CIUDAD ? ' — '+CIUDAD : ''}` : `Contribución Bomberos${CIUDAD ? ' — '+CIUDAD : ''}`}</span><span class="v blue">${money(FIXED.bomberos)}</span></div>
-    ${ES_TERCERA_EDAD ? `<div class="kv"><span>Subsidio Ley Adulto Mayor (se resta)</span><span class="v blue">${money(SUBSIDIO_ADULTO_MONTO)}</span></div>` : `<div class="note">Este perfil no está marcado como Adulto Mayor, así que no se aplica el subsidio de Ley Adulto Mayor. Puedes cambiar esto en Ajustes → Datos del Cliente.</div>`}
-    <div class="kv"><span>I.V.A. aplicable</span><span class="v blue">${FIXED.iva*100}%</span></div>
-    ${UNIDAD_NEGOCIO ? `<div class="kv"><span>${LANG==='en'?'Solidarity Subsidy surcharge':'Recargo Subsidio Solidario'} — ${UNIDAD_NEGOCIO}</span><span class="v blue">${(porcentajeSubsidioSolidario()*100).toFixed(0)}%</span></div>
-    <div class="note" style="margin-bottom:10px;">${LANG==='en'
-      ? `Real thresholds for ${UNIDAD_NEGOCIO} (Pliego Tarifario, ARCONEL Annex 2): up to ${UMBRALES_SOLIDARIO_POR_UN[UNIDAD_NEGOCIO].recibeHasta} kWh/month you receive the Dignidad subsidy; between ${UMBRALES_SOLIDARIO_POR_UN[UNIDAD_NEGOCIO].recibeHasta} and ${UMBRALES_SOLIDARIO_POR_UN[UNIDAD_NEGOCIO].aportaDesde} kWh it's a neutral zone (neither benefit nor surcharge); above ${UMBRALES_SOLIDARIO_POR_UN[UNIDAD_NEGOCIO].aportaDesde} kWh you pay this surcharge on (consumption + commercialization). The Simulator already applies this exact rule.`
-      : `Umbrales reales para ${UNIDAD_NEGOCIO} (Pliego Tarifario, Anexo 2 de ARCONEL): hasta ${UMBRALES_SOLIDARIO_POR_UN[UNIDAD_NEGOCIO].recibeHasta} kWh/mes recibes el subsidio de Dignidad; entre ${UMBRALES_SOLIDARIO_POR_UN[UNIDAD_NEGOCIO].recibeHasta} y ${UMBRALES_SOLIDARIO_POR_UN[UNIDAD_NEGOCIO].aportaDesde} kWh es zona neutral (ni beneficio ni recargo); por encima de ${UMBRALES_SOLIDARIO_POR_UN[UNIDAD_NEGOCIO].aportaDesde} kWh pagas este recargo sobre (consumo + comercialización). El Simulador ya aplica esta regla exacta.`}</div>`
-    : `<div class="note" style="margin-bottom:10px;">${LANG==='en'
-      ? "Select your CNEL Business Unit in Ajustes → Datos del Cliente to have the Simulator use the exact real Dignidad/Solidarity thresholds for your zone instead of the generic 130 kWh estimate."
-      : "Selecciona tu Unidad de Negocio de CNEL en Ajustes → Datos del Cliente para que el Simulador use los umbrales reales exactos de Dignidad/Solidario de tu zona, en vez del estimado genérico de 130 kWh."}</div>`}
-
-    <h3>Histórico real (fuente para calcular promedios)</h3>
-    <div style="overflow-x:auto;">
-    <table>
-      <tr><th>Mes</th><th>Consumo</th><th>Valor Consumo</th><th>Tarifa $/kWh</th><th>Sub. Cruzado</th><th>$/kWh</th><th>Alumbrado</th><th>$/kWh</th></tr>
-      ${histRows}
-    </table>
-    </div>
-
-    <h3>Promedios usados en el Simulador</h3>
-    <div class="kv"><span>Tarifa energía promedio</span><span class="v">${rate(tarifaProm)} /kWh</span></div>
-    <div class="kv"><span>Subsidio Cruzado promedio</span><span class="v">${rate(subsidioProm)} /kWh</span></div>
-    <div class="kv"><span>Alumbrado Público (cargo fijo)</span><span class="v">${money(alumbradoFijo)}</span></div>
-    <div class="kv"><span>Alumbrado Público (por kWh)</span><span class="v">${rate(alumbradoTasa)} /kWh</span></div>
-
-    <h3>Referencia oficial (Pliego Tarifario Ecuador 2026)</h3>
-    <div class="kv"><span>Tarifa Dignidad (hasta 130 kWh/mes, Costa)</span><span class="v blue">$0.0400 /kWh</span></div>
-    <div class="kv"><span>Tarifa Residencial promedio nacional 2026</span><span class="v blue">$0.1061 /kWh</span></div>
-    <div class="note">Esta cuenta consume siempre más de 130 kWh/mes, por lo que NO aplica la Tarifa Dignidad. Por eso el Simulador usa el promedio real observado en tus 6 facturas en vez de una tarifa fija única.<br>Fuente: Pliego Tarifario del Servicio Público de Energía Eléctrica 2026, Resolución ARCONEL-029-2025 (ARCERNNR); facturas de esta cuenta Ene-Jun 2026.</div>
-  </div>`;
 }
 
 let ULTIMO_ANALISIS_MES = null;
