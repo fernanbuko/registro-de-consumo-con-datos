@@ -277,15 +277,6 @@
 </style>
 </head>
 <body>
-<div id="actualizacionBanner" style="display:none; position:fixed; left:0; right:0; bottom:0; z-index:9999; padding:12px 14px; background:var(--card2); border-top:1px solid var(--border); box-shadow:0 -4px 16px rgba(0,0,0,.25);">
-  <div style="max-width:480px; margin:0 auto; display:flex; flex-direction:column; gap:8px;">
-    <div style="font-weight:700; color:var(--text); font-size:.92rem;">Hay una nueva versión de la app</div>
-    <div style="display:flex; gap:8px;">
-      <button id="actualizacionBtnActualizar" style="flex:1; padding:9px; border-radius:10px; border:none; background:linear-gradient(135deg, var(--accent), var(--accent-deep)); color:#1a1206; font-weight:700; cursor:pointer;">Actualizar</button>
-      <button id="actualizacionBtnCerrar" style="padding:9px 14px; border-radius:10px; border:1px solid var(--border); background:transparent; color:var(--sub); cursor:pointer;">Ahora no</button>
-    </div>
-  </div>
-</div>
 <div id="loadingScreen" style="display:flex; min-height:100vh; align-items:center; justify-content:center; padding:20px;">
   <div style="text-align:center;">
     <div class="landing-bolt">⚡</div>
@@ -3168,6 +3159,7 @@ async function renderContent(){
     }
   } finally {
     aplicarAnimacion();
+    pintarTarjetaActualizacion();
   }
 }
 
@@ -5674,6 +5666,13 @@ const APK_RELEASE_BASE = 'https://github.com/fernanbuko/registro-de-consumo-con-
 // esta sí permite fetch() desde dentro de la app (CORS) sin que falle en silencio.
 const VERSION_CHECK_URL = 'https://raw.githubusercontent.com/fernanbuko/registro-de-consumo-con-datos/actualizaciones/version.json';
 
+// A diferencia de la versión anterior (un banner que se podía cerrar para siempre),
+// esto funciona como en saludasist: una tarjeta arriba de la pantalla que aparece
+// cada vez que abres la app mientras exista una versión más nueva publicada, sin
+// opción de "no mostrar más". Se repinta en cada renderContent() para que se vea
+// sin importar en qué pestaña estés.
+let actualizacionDisponible = null; // null, o { buildRemoto } si hay una versión más nueva
+
 async function revisarActualizacionApp(){
   try{
     if(!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) return;
@@ -5684,18 +5683,28 @@ async function revisarActualizacionApp(){
     const remoto = await remotoRes.json();
     const buildRemoto = Number(remoto && remoto.buildNumber) || 0;
     if(!buildRemoto || buildRemoto <= buildLocal) return;
-    let descartado = 0;
-    try{ descartado = Number(localStorage.getItem('apk_update_descartado')) || 0; }catch(e){}
-    if(descartado >= buildRemoto) return; // el usuario ya tocó "Ahora no" para esta versión (o una más nueva)
-    mostrarBannerActualizacionApp(buildRemoto);
+    actualizacionDisponible = { buildRemoto };
+    pintarTarjetaActualizacion();
   }catch(e){ /* sin internet o GitHub no disponible por ahora: se vuelve a intentar la próxima vez que abra la app */ }
 }
 
-function mostrarBannerActualizacionApp(buildRemoto){
-  const banner = document.getElementById('actualizacionBanner');
-  if(!banner) return;
-  banner.style.display = 'block';
-  document.getElementById('actualizacionBtnActualizar').onclick = async ()=>{
+function pintarTarjetaActualizacion(){
+  const el = document.getElementById('content');
+  if(!el) return;
+  const anterior = document.getElementById('actualizacionCardTop');
+  if(anterior) anterior.remove();
+  if(!actualizacionDisponible) return;
+  const div = document.createElement('div');
+  div.id = 'actualizacionCardTop';
+  div.className = 'card';
+  div.style.border = '1px solid var(--accent2)';
+  div.innerHTML = `
+    <div style="font-weight:800; font-size:1rem; margin-bottom:6px; color:var(--text);">${LANG==='en' ? 'An update is available' : 'Hay una actualización disponible'}</div>
+    <div class="note" style="margin-bottom:10px;">${LANG==='en' ? 'Download the new version. Your data is kept.' : 'Descarga la nueva versión. Tus datos se conservan.'}</div>
+    <button id="actualizacionCardBtn" style="width:100%; padding:10px; border-radius:10px; border:none; background:linear-gradient(135deg, var(--accent), var(--accent-deep)); color:#1a1206; font-weight:700; cursor:pointer;">${LANG==='en' ? 'Update' : 'Actualizar'}</button>
+  `;
+  el.insertBefore(div, el.firstChild);
+  document.getElementById('actualizacionCardBtn').onclick = async ()=>{
     const url = `${APK_RELEASE_BASE}/RegistroConsumoElectrico.apk`;
     try{
       if(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser){
@@ -5705,22 +5714,6 @@ function mostrarBannerActualizacionApp(buildRemoto){
       }
     }catch(e){ window.open(url, '_blank'); }
   };
-  document.getElementById('actualizacionBtnCerrar').onclick = ()=>{
-    banner.style.display = 'none';
-    try{ localStorage.setItem('apk_update_descartado', String(buildRemoto)); }catch(e){}
-  };
-  // Además del banner, se intenta mandar una notificación (llega aunque la app esté
-  // cerrada). Si no hay permiso o el plugin no está, simplemente no pasa nada.
-  try{
-    if(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications){
-      window.Capacitor.Plugins.LocalNotifications.schedule({ notifications: [{
-        id: 9999,
-        title: 'Registro de Consumo Eléctrico',
-        body: 'Hay una nueva versión de la app disponible para instalar.',
-        schedule: { at: new Date(Date.now() + 1000) },
-      }]}).catch(()=>{});
-    }
-  }catch(e){ /* sin permiso o plugin no disponible: no pasa nada, ya está el banner */ }
 }
 
 // --- Notificaciones locales (recordatorio diario + avisos de pago) -----------------
