@@ -332,6 +332,7 @@
     <button id="importarLandingBtn" style="width:100%; margin-top:16px; padding:10px 14px; background:var(--card2); color:var(--text); border:1px solid var(--border);">📥 Importar respaldo (JSON)</button>
     <input type="file" id="importarLandingFile" accept="application/json" style="display:none;">
     <button id="compartirAppBtn" style="width:100%; margin-top:8px; padding:10px 14px; background:var(--card2); color:var(--text); border:1px solid var(--border);">📤 Compartir esta app</button>
+    <button id="landingInvitadoBtn" class="entry-btn-ghost-accent" style="width:100%; margin-top:8px; padding:9px 14px; background:none; border:1px dashed var(--spark); border-radius:10px;">👀 Ver una demo (modo invitado)</button>
   </div>
 </div>
 <div class="wrap" id="mainWrap" style="display:none;">
@@ -5453,6 +5454,9 @@ async function borrarCuenta(){
 
   const authInvitadoBtn = document.getElementById('authInvitadoBtn');
   authInvitadoBtn.addEventListener('click', async ()=>{
+    await iniciarModoInvitado();
+  });
+  document.getElementById('landingInvitadoBtn').addEventListener('click', async ()=>{
     await iniciarModoInvitado();
   });
   document.getElementById('salirInvitadoBtn').addEventListener('click', salirDeModoInvitado);
