@@ -3628,7 +3628,7 @@ async function facturasHTML(year){
     Promise.all(MESES.map(mes => loadFacturaManual(year, mes))),
     Promise.all(MESES.map(mes => loadPago(year, mes)))
   ]);
-  const pagosPendientes = []; // {mes, limitePago, vencido} — meses con periodo terminado y sin marcar como pagados
+  const pagosMeses = []; // {mes, limitePago, vencido, pagado} — todos los meses con periodo ya terminado
   // Un mes cuenta como "con factura real" si es uno de los 6 históricos (Ene-Jun con
   // factura ya cargada de fábrica) O si le ingresaste tú mismo una factura real manual
   // (Ajustes → Factura Manual) — antes esto solo miraba los históricos, así que un mes
@@ -3655,10 +3655,8 @@ async function facturasHTML(year){
     const hasta = c.rows[c.rows.length-1]?.fecha;
     if(hasta && todayISO() > hasta){
       const pago = todosPago[mi];
-      if(!pago.pagado){
-        const limitePago = fechaLimitePago(hasta);
-        pagosPendientes.push({mes, limitePago, vencido: todayISO() > limitePago});
-      }
+      const limitePago = fechaLimitePago(hasta);
+      pagosMeses.push({mes, limitePago, pagado: !!pago.pagado, vencido: !pago.pagado && todayISO() > limitePago});
     }
     const subsidioExtra = todosSubsidio[mi];
     const consumoReal = c.hist ? DATA[mes].consumo : c.consumoIngresado;
@@ -3706,22 +3704,22 @@ async function facturasHTML(year){
       <td><span class="badge">${origen}</span></td>
     </tr>`;
   }
-  const hayVencidos = pagosPendientes.some(p => p.vencido);
+  const hayVencidos = pagosMeses.some(p => p.vencido);
   const pagosCardHTML = `
   <div class="card" id="pagosCard">
     <h2>💰 Pago de Facturas — ${year}</h2>
-    ${pagosPendientes.length === 0 ? `
-    <div class="note">✅ Estás al día — no hay ningún mes con el periodo terminado y sin marcar como pagado.</div>
+    ${pagosMeses.length === 0 ? `
+    <div class="note">Todavía no hay ningún mes con el periodo terminado.</div>
     ` : `
-    <div class="note" style="margin-bottom:6px; ${hayVencidos ? "color:var(--danger);" : ""}">${hayVencidos ? "⚠️ Tienes pago(s) vencido(s):" : "⏳ Tienes pago(s) pendiente(s) por confirmar:"}</div>
-    ${pagosPendientes.map(p => `
+    <div class="note" style="margin-bottom:6px; ${hayVencidos ? "color:var(--danger);" : ""}">${hayVencidos ? "⚠️ Tienes pago(s) vencido(s)." : "Estado de pago de cada mes ya facturado:"}</div>
+    ${pagosMeses.map(p => `
     <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 0; border-bottom:1px dashed var(--border);">
       <div>
         <div style="font-size:.85rem; font-weight:700;">${mesLabel(p.mes)}</div>
-        <div style="font-size:.72rem; color:var(--sub); margin-top:2px;">Vence ${fmtDate(p.limitePago)}</div>
+        <div style="font-size:.72rem; color:var(--sub); margin-top:2px;">${p.pagado ? "Pagado" : `Vence ${fmtDate(p.limitePago)}`}</div>
       </div>
       <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:flex-end;">
-        <span class="badge" style="${p.vencido ? "background:rgba(242,84,91,.12); border-color:rgba(242,84,91,.3); color:var(--danger);" : "background:rgba(255,138,61,.12); border-color:rgba(255,138,61,.3); color:var(--accent);"}">${p.vencido ? "⚠️ Vencido" : "⏳ Pendiente"}</span>
+        <span class="badge" style="${p.pagado ? "background:rgba(52,211,153,.12); border-color:rgba(52,211,153,.3); color:var(--ok);" : p.vencido ? "background:rgba(242,84,91,.12); border-color:rgba(242,84,91,.3); color:var(--danger);" : "background:rgba(255,138,61,.12); border-color:rgba(255,138,61,.3); color:var(--accent);"}">${p.pagado ? "✅ Pagado" : p.vencido ? "⚠️ Vencido" : "⏳ Pendiente"}</span>
         <button onclick="irAMesDesdeResumen(${year}, '${p.mes}')" style="width:auto; padding:5px 10px; font-size:.78rem;">Ir al mes</button>
       </div>
     </div>
