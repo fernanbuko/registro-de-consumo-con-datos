@@ -3373,6 +3373,15 @@ function irAMesDesdeResumen(year, mes){
   navegarA(mes, year);
 }
 
+// Abre la factura (foto o PDF) que el usuario subió manualmente para ese mes desde
+// Ajustes → Factura Manual / Ficha del Cliente. Se usa desde la tabla Resumen en Facturas.
+async function verFacturaSubidaDesdeResumen(year, mes){
+  const factura = await loadFacturaFoto(year, mes);
+  if(!factura) return;
+  if(factura.tipo === 'pdf'){ window.open(factura.url, '_blank'); }
+  else{ abrirFotoModal(factura.url, null); }
+}
+
 // Solo revisa el mes "activo" (el que contiene la fecha de hoy) — así los meses viejos ya
 // facturados, que nunca tuvieron lecturas día a día (solo el total mensual real), no
 // aparecen aquí como si tuvieran "30 días pendientes" cuando en realidad nunca se
@@ -3646,11 +3655,12 @@ async function facturasHTML(year){
   // siguiente) — con cuenta en la nube (Firestore), cada consulta es un viaje de red,
   // así que 12 meses × varias consultas se sentía como un retraso notable al abrir esta
   // pantalla. Ahora se piden todas en paralelo de una vez.
-  const [todosC, todosSubsidio, todosManual, todosPago] = await Promise.all([
+  const [todosC, todosSubsidio, todosManual, todosPago, todosFacturaFoto] = await Promise.all([
     Promise.all(MESES.map(mes => computeMonth(year, mes))),
     Promise.all(MESES.map(mes => loadSubsidioExtra(year, mes))),
     Promise.all(MESES.map(mes => loadFacturaManual(year, mes))),
-    Promise.all(MESES.map(mes => loadPago(year, mes)))
+    Promise.all(MESES.map(mes => loadPago(year, mes))),
+    Promise.all(MESES.map(mes => loadFacturaFoto(year, mes)))
   ]);
   const pagosPendientes = []; // {mes, limitePago, vencido} — meses con periodo terminado y sin marcar como pagados
   // Un mes cuenta como "con factura real" si es uno de los 6 históricos (Ene-Jun con
@@ -3720,7 +3730,10 @@ async function facturasHTML(year){
       const vencido = !!hasta && !pagoInfo.pagado && todayISO() > fechaLimitePago(hasta);
       const estadoPago = pagoInfo.pagado ? {texto:'Pagado', icon:'✅', color:'var(--ok)'} : vencido ? {texto:'Vencido', icon:'⚠️', color:'var(--danger)'} : {texto:'Pendiente', icon:'⏳', color:'var(--accent)'};
       pagoCelda = `<span style="color:${estadoPago.color};">${estadoPago.texto} ${estadoPago.icon}</span>`;
-      descargaCelda = `<button onclick="generarReportePDFParaMes(${year}, '${mes}')" title="${LANG==='en'?'Download/print this invoice':'Descargar / imprimir esta factura'}" style="width:auto; padding:4px 8px; background:none; border:1px solid var(--border); color:var(--accent); border-radius:6px; cursor:pointer; font-size:.95rem;">📄</button>`;
+      const facturaFotoMes = todosFacturaFoto[mi];
+      descargaCelda = facturaFotoMes
+        ? `<button onclick="verFacturaSubidaDesdeResumen(${year}, '${mes}')" title="${LANG==='en'?'View uploaded invoice':'Ver factura subida'}" style="width:auto; padding:4px 8px; background:none; border:1px solid var(--border); color:var(--accent); border-radius:6px; cursor:pointer; font-size:.95rem;">📄</button>`
+        : `<button onclick="generarReportePDFParaMes(${year}, '${mes}')" title="${LANG==='en'?'No invoice uploaded — show computed report':'Sin factura subida — ver reporte calculado'}" style="width:auto; padding:4px 8px; background:none; border:1px solid var(--border); color:var(--sub); border-radius:6px; cursor:pointer; font-size:.95rem;">📄</button>`;
     }
     rows += `<tr>
       <td>${mesLabel(mes)}</td>
