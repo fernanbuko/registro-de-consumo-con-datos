@@ -3812,7 +3812,7 @@ async function facturasHTML(year){
     <div style="display:flex; flex-wrap:wrap; gap:6px;">${chipsPendientesHTML}</div>
   </div>
   <div class="card">
-    <h2>${t('tab_resumen')} ${year}</h2>
+    <h2>📋 ${LANG==='en'?'Invoice History':'Historial de Planillas'} — ${year}</h2>
     ${rows}
     <div class="note" style="margin-top:10px;">Para los meses con factura real, los días y el periodo vienen de la factura (fecha desde/hasta). Para los meses estimados, se calculan con un ciclo de 30 días encadenado desde el fin del último mes facturado (o desde la fecha de corte que hayas ajustado). Esta pantalla se auto-corrige sola cada vez que la abres, por si algún mes había quedado con una fecha de inicio desincronizada del corte del mes anterior.</div>
     <div class="kv totalrow" style="margin-top:10px;"><span>${LANG==='en'?'Total real billed':'Total facturado real'}</span><span class="v">${money(totalReal)}</span></div>
