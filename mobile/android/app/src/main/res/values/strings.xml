@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Registro de Consumo Eléctrico</string>
+    <string name="title_activity_main">Registro de Consumo Eléctrico</string>
+    <string name="package_name">com.fernanbuko.registroconsumo</string>
+    <string name="custom_url_scheme">com.fernanbuko.registroconsumo</string>
+</resources>

@@ -1,0 +1,17 @@
+{
+  "name": "registro-consumo-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Wrapper Capacitor de Registro de Consumo Eléctrico para Android",
+  "scripts": {
+    "sync": "cap sync"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.5.0",
+    "@capacitor/cli": "^7.5.0",
+    "@capacitor/core": "^7.5.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0"
+  }
+}
