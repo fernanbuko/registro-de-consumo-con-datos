@@ -2649,7 +2649,9 @@ async function manejarBottomNav(key){
     graficasEstado.year = activo.year; graficasEstado.mes = activo.mes;
     navegarA('Gráficas', activo.year);
   } else if(key === 'facturas'){
-    navegarA('Facturas');
+    const activo = await encontrarMesActivo();
+    historialMesFiltro = activo.mes;
+    navegarA('Facturas', activo.year);
   } else if(key === 'perfil'){
     navegarA('Ajustes');
   }
