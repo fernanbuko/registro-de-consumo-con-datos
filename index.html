@@ -4091,7 +4091,7 @@ async function dibujarGraficasChart(){
     charts['graficasMainChart'] = new Chart(ctx, {
       type:'bar',
       data:{ labels, datasets:[{ data: valores, backgroundColor: colores, borderRadius:6 }] },
-      options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{ x:{ticks:{color:'#8a94a6'}, grid:{display:false}}, y:{ticks:{color:'#8a94a6'}, grid:{color:'#232c3a'}} } }
+      options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}, tooltip:{callbacks:{label:(ctx2)=> unidad==='kwh' ? kwh(ctx2.parsed.y) : money(ctx2.parsed.y)}}}, scales:{ x:{ticks:{color:'#8a94a6'}, grid:{display:false}}, y:{ticks:{color:'#8a94a6'}, grid:{color:'#232c3a'}} } }
     });
   } catch(err){
     console.error('No se pudo dibujar la gráfica (¿sin conexión a internet para cargar Chart.js?):', err);
@@ -5247,7 +5247,7 @@ function mostrarPantallaBienvenidaUnica(p){
     bienvenidaAutoEntradaTimer = null;
     if(document.getElementById('bienvenidaUnicaScreen').style.display === 'none') return;
     await entrarAPerfilDesdeBienvenida(p);
-  }, 3500);
+  }, 3000);
 }
 
 // Decide qué pantalla de entrada mostrar: con un único perfil, el saludo directo
