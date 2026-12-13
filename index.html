@@ -120,9 +120,9 @@
   .mes-sub{font-size:.76rem; color:var(--sub); margin-bottom:6px;}
   .mes-datos{font-size:.78rem; color:var(--sub); margin-bottom:8px;}
   .mes-datos b{color:var(--text); font-weight:600; font-variant-numeric:tabular-nums;}
-  .mes-bottom{display:flex; justify-content:space-between; align-items:center; gap:8px;}
+  .mes-bottom{display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;}
   .mes-estado{font-size:.78rem; color:var(--sub);}
-  .mes-pago{display:flex; align-items:center; gap:8px; font-size:.82rem; font-weight:600;}
+  .mes-pago{display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:.82rem; font-weight:600;}
   canvas{max-height:200px;}
   .daysbox{border:1px solid var(--border); border-radius:var(--radius-sm); padding:4px 8px;}
   .cols2{display:grid; grid-template-columns:1fr 1fr; gap:14px;}
@@ -3733,17 +3733,21 @@ async function facturasHTML(year){
     if(realParaComparar!==null || simSiempre){
       comparacion.push({mes, real: realParaComparar, estimado: simSiempre ? simSiempre.totalFactura : null});
     }
-    let pagoCelda = "-", descargaCelda = "-";
-    if(realParaComparar !== null){
-      const pagoInfo = todosPago[mi];
-      const vencido = !!hasta && !pagoInfo.pagado && todayISO() > fechaLimitePago(hasta);
-      const estadoPago = pagoInfo.pagado ? {texto:'Pagado', icon:'✅', color:'var(--ok)'} : vencido ? {texto:'Vencido', icon:'⚠️', color:'var(--danger)'} : {texto:'Pendiente', icon:'⏳', color:'var(--accent)'};
-      pagoCelda = `<span style="color:${estadoPago.color};">${estadoPago.texto} ${estadoPago.icon}</span>`;
-      const facturaFotoMes = todosFacturaFoto[mi];
-      descargaCelda = facturaFotoMes
-        ? `<button class="pdfbtn" onclick="verFacturaSubidaDesdeResumen(${year}, '${mes}')" title="${LANG==='en'?'View uploaded invoice':'Ver factura subida'}" style="color:var(--accent);">📄</button>`
-        : `<button class="pdfbtn" onclick="generarReportePDFParaMes(${year}, '${mes}')" title="${LANG==='en'?'No invoice uploaded — show computed report':'Sin factura subida — ver reporte calculado'}" style="color:var(--sub);">📄</button>`;
-    }
+    // Pago y factura subida ya no dependen de si el mes tiene factura real: así
+    // puedes subir la factura o confirmar el pago directamente desde esta lista,
+    // incluso para el mes en curso (estimado), sin tener que ir al Resumen/Pago
+    // de Facturas de arriba para hacer lo mismo.
+    const pagoInfoMes = todosPago[mi];
+    const vencidoMes = !!hasta && !pagoInfoMes.pagado && todayISO() > fechaLimitePago(hasta);
+    const estadoPagoMes = pagoInfoMes.pagado ? {texto:'Pagado', icon:'✅', color:'var(--ok)'} : vencidoMes ? {texto:'Vencido', icon:'⚠️', color:'var(--danger)'} : {texto:'Pendiente', icon:'⏳', color:'var(--accent)'};
+    const pagoBtnMes = pagoInfoMes.pagado ? "" : `<button class="pdfbtn" onclick="marcarPagadoDesdeFacturas(${year}, '${mes}')" title="${LANG==='en'?'Confirm payment':'Confirmar pago'}" style="color:var(--ok); border-color:var(--ok);">✅</button>`;
+    const pagoCelda = `<span style="color:${estadoPagoMes.color};">${estadoPagoMes.texto} ${estadoPagoMes.icon}</span>${pagoBtnMes}`;
+    const facturaFotoMes = todosFacturaFoto[mi];
+    const verFacturaBtnMes = facturaFotoMes
+      ? `<button class="pdfbtn" onclick="verFacturaSubidaDesdeResumen(${year}, '${mes}')" title="${LANG==='en'?'View uploaded invoice':'Ver factura subida'}" style="color:var(--accent);">📄</button>`
+      : (realParaComparar !== null ? `<button class="pdfbtn" onclick="generarReportePDFParaMes(${year}, '${mes}')" title="${LANG==='en'?'No invoice uploaded — show computed report':'Sin factura subida — ver reporte calculado'}" style="color:var(--sub);">📄</button>` : "");
+    const subirFacturaBtnMes = `<button class="pdfbtn" onclick="iniciarSubidaFacturaPendiente(${year}, '${mes}')" title="${facturaFotoMes ? (LANG==='en'?'Replace invoice':'Reemplazar factura') : (LANG==='en'?'Upload invoice':'Subir factura')}" style="color:var(--sub);">📤</button>`;
+    const descargaCelda = verFacturaBtnMes + subirFacturaBtnMes;
     const lectIniTxt = lectIni!==undefined&&lectIni!==null ? lectIni.toFixed(2) : "-";
     const lectFinTxt = lectFin!==undefined&&lectFin!==null ? lectFin.toFixed(2) : "-";
     const ocultoPorFiltro = historialMesFiltro !== 'todos' && historialMesFiltro !== mes;
@@ -3757,7 +3761,7 @@ async function facturasHTML(year){
       <div class="mes-datos">${t('lect_ini')}/${t('lect_fin')}: <b>${lectIniTxt} → ${lectFinTxt}</b> &nbsp;·&nbsp; ${t('consumo')}: <b>${kwh(consumoReal)}</b></div>
       <div class="mes-bottom">
         <span class="mes-estado">${estado}</span>
-        <span class="mes-pago">${pagoCelda}${descargaCelda!=="-" ? descargaCelda : ""}</span>
+        <span class="mes-pago">${pagoCelda}${descargaCelda}</span>
       </div>
     </div>`;
   }
