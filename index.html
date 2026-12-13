@@ -349,9 +349,6 @@
     </div>
     <button id="searchIconBtn" title="Buscar" style="width:auto; flex:0 0 auto; padding:8px 10px; font-size:1.1rem; line-height:1; background:var(--card2); color:var(--text); border:1px solid var(--border); border-radius:8px; cursor:pointer;">🔍</button>
   </div>
-  <div style="display:flex; align-items:center; gap:8px; margin-top:14px; margin-bottom:14px; flex-wrap:wrap;">
-    <button id="generarPdfBtn" title="Si estás viendo un mes, genera el reporte solo de ese mes. Si estás en Resumen Anual, genera el reporte completo del año." style="width:auto; padding:7px 12px; font-size:.78rem; background:var(--card2); color:var(--text); border:1px solid var(--border);">🖨️ Generar reporte PDF</button>
-  </div>
   <div class="tabs" id="yearTabs" style="display:none;"></div>
   <div class="tabs" id="specialTabs" style="display:none;"></div>
   <div class="tabs" id="tabs" style="display:none;"></div>
@@ -3057,8 +3054,6 @@ function renderDrawer(){
 
 async function renderContent(){
   const el = document.getElementById('content');
-  const pdfBtn = document.getElementById('generarPdfBtn');
-  if(pdfBtn) pdfBtn.style.display = currentTab==="Ajustes" ? "none" : "";
   actualizarBottomNav();
   try{
     if(currentTab==="Ajustes"){ el.innerHTML = await ajustesHTML(); attachAjustesEvents(); return; }
@@ -3892,6 +3887,7 @@ async function facturasHTML(year){
         ${MESES.map(m=>`<option value="${m}" ${historialMesFiltro===m?'selected':''}>${mesLabel(m)}</option>`).join('')}
       </select>
     </div>
+    <button id="historialPdfBtn" style="width:auto; padding:7px 12px; font-size:.78rem; background:var(--card2); color:var(--text); border:1px solid var(--border); margin-bottom:12px;">🖨️ ${historialMesFiltro==='todos' ? (LANG==='en'?'Generate full report':'Generar reporte completo') : (LANG==='en'?'Generate report for this month':'Generar reporte de este mes')}</button>
     ${rows}
     <div class="note" style="margin-top:10px;">Para los meses con factura real, los días y el periodo vienen de la factura (fecha desde/hasta). Para los meses estimados, se calculan con un ciclo de 30 días encadenado desde el fin del último mes facturado (o desde la fecha de corte que hayas ajustado). Esta pantalla se auto-corrige sola cada vez que la abres, por si algún mes había quedado con una fecha de inicio desincronizada del corte del mes anterior.</div>
     <div class="kv totalrow" style="margin-top:10px;"><span>${LANG==='en'?'Total real billed':'Total facturado real'}</span><span class="v">${money(totalReal)}</span></div>
@@ -4105,6 +4101,17 @@ async function refrescarGraficas(){
   await dibujarGraficasChart();
 }
 
+// El botón de generar reporte vivía fijo arriba en cada pantalla; ahora vive en el
+// Historial de Planillas y se adapta al filtro de mes: "Todos los meses" genera el
+// reporte completo del año (igual que antes), un mes puntual genera solo ese mes.
+function actualizarHistorialPdfBtn(){
+  const btn = document.getElementById('historialPdfBtn');
+  if(!btn) return;
+  const esTodos = historialMesFiltro === 'todos';
+  btn.textContent = `🖨️ ${esTodos ? (LANG==='en'?'Generate full report':'Generar reporte completo') : (LANG==='en'?'Generate report for this month':'Generar reporte de este mes')}`;
+  btn.onclick = esTodos ? generarReportePDF : ()=> generarReportePDFParaMes(currentYear, historialMesFiltro);
+}
+
 // Conecta los selectores de Año/Mes del Historial de Planillas (pestaña Facturas).
 // El de año navega de verdad (necesita recalcular los 12 meses de ese otro año);
 // el de mes solo oculta/muestra tarjetas ya renderizadas, sin volver a pedir datos.
@@ -4122,8 +4129,10 @@ function attachFacturasEvents(){
       document.querySelectorAll('.mes-item[data-item-mes]').forEach(el=>{
         el.style.display = (historialMesFiltro === 'todos' || el.dataset.itemMes === historialMesFiltro) ? '' : 'none';
       });
+      actualizarHistorialPdfBtn();
     });
   }
+  actualizarHistorialPdfBtn();
   const pagosUploadInput = document.getElementById('pagosUploadInput');
   if(pagosUploadInput){
     pagosUploadInput.addEventListener('change', async ()=>{
@@ -5134,7 +5143,6 @@ function actualizarTitulos(){
   const sub = document.getElementById('appSub');
   if(h1) h1.textContent = t('app_title');
   if(sub) sub.textContent = t('app_sub');
-  const pdfBtn = document.getElementById('generarPdfBtn'); if(pdfBtn) pdfBtn.textContent = t('btn_pdf');
 }
 
 function landingProfileLabel(p){
@@ -5557,7 +5565,6 @@ async function borrarCuenta(){
     const btn = e.target.closest('.bn-item');
     if(btn) manejarBottomNav(btn.dataset.bn);
   });
-  document.getElementById('generarPdfBtn').addEventListener('click', generarReportePDF);
   document.getElementById('menuHamburgerBtn').addEventListener('click', openDrawer);
   document.getElementById('drawerOverlay').addEventListener('click', closeDrawer);
   document.getElementById('searchIconBtn').addEventListener('click', openSearch);
