@@ -3716,7 +3716,7 @@ async function resumenHTML(year){
     : 'Aquí tienes un vistazo rápido de tu cuenta eléctrica.';
   return `
   <div class="card" style="background:linear-gradient(150deg, var(--card2) 0%, var(--card) 70%);">
-    <div style="font-size:1.1rem; font-weight:700; color:var(--text);">👋 ${saludo}${nombreCliente ? ', '+nombreCliente : ''}</div>
+    <div style="font-size:1.1rem; font-weight:700; color:var(--text);">👋 ${saludo}${nombreCliente ? `<div style="margin-top:2px;">${nombreCliente}</div>` : ''}</div>
     <div style="margin-top:4px; font-size:.88rem; color:var(--sub);">${mensajeBienvenida}</div>
   </div>
   <div class="card">
@@ -5240,7 +5240,7 @@ function mostrarPantallaBienvenida(){
 function mostrarPantallaBienvenidaUnica(p){
   const saludo = saludoPorHora();
   const nombre = (p.nombre||"").trim();
-  document.getElementById('bienvenidaUnicaTitle').textContent = `${saludo}${nombre ? ', '+nombre : ''}`;
+  document.getElementById('bienvenidaUnicaTitle').innerHTML = `${saludo}${nombre ? `<br>${nombre}` : ''}`;
   document.getElementById('bienvenidaUnicaSub').textContent = LANG==='en' ? 'Opening your account…' : 'Abriendo tu cuenta…';
   cancelarAutoEntradaBienvenida();
   bienvenidaAutoEntradaTimer = setTimeout(async ()=>{
