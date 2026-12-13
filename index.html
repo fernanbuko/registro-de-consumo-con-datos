@@ -3641,7 +3641,6 @@ async function facturasHTML(year){
   let totalReal = 0;
   let totalDias = 0;
   const comparacion = []; // {mes, real, estimado}
-  const historialRows = []; // {mes, totalFactura, consumoReal, origen, pagado, vencido} — solo meses con factura real (CNEL o manual)
   // Antes esto pedía computeMonth/loadSubsidioExtra/loadFacturaManual UNO POR UNO para
   // cada uno de los 12 meses (en fila, esperando cada consulta antes de pedir la
   // siguiente) — con cuenta en la nube (Firestore), cada consulta es un viaje de red,
@@ -3715,10 +3714,13 @@ async function facturasHTML(year){
     if(realParaComparar!==null || simSiempre){
       comparacion.push({mes, real: realParaComparar, estimado: simSiempre ? simSiempre.totalFactura : null});
     }
+    let pagoCelda = "-", descargaCelda = "-";
     if(realParaComparar !== null){
       const pagoInfo = todosPago[mi];
       const vencido = !!hasta && !pagoInfo.pagado && todayISO() > fechaLimitePago(hasta);
-      historialRows.push({mes, totalFactura, consumoReal, origen, pagado: !!pagoInfo.pagado, vencido});
+      const estadoPago = pagoInfo.pagado ? {texto:'Pagado', icon:'✅', color:'var(--ok)'} : vencido ? {texto:'Vencido', icon:'⚠️', color:'var(--danger)'} : {texto:'Pendiente', icon:'⏳', color:'var(--accent)'};
+      pagoCelda = `<span style="color:${estadoPago.color};">${estadoPago.texto} ${estadoPago.icon}</span>`;
+      descargaCelda = `<button onclick="generarReportePDFParaMes(${year}, '${mes}')" title="${LANG==='en'?'Download/print this invoice':'Descargar / imprimir esta factura'}" style="width:auto; padding:4px 8px; background:none; border:1px solid var(--border); color:var(--accent); border-radius:6px; cursor:pointer; font-size:.95rem;">📄</button>`;
     }
     rows += `<tr>
       <td>${mesLabel(mes)}</td>
@@ -3728,6 +3730,8 @@ async function facturasHTML(year){
       <td><span class="badge">${origen}</span></td>
       <td>${money(totalFactura)}</td>
       <td>${estado}</td>
+      <td>${pagoCelda}</td>
+      <td style="text-align:center;">${descargaCelda}</td>
     </tr>`;
     diasRows += `<tr>
       <td><button onclick="irAMesDesdeResumen(${year}, '${mes}')" style="background:none; border:none; padding:0; margin:0; color:inherit; text-decoration:underline; cursor:pointer; font:inherit; text-align:left;">${mesLabel(mes)}</button></td>
@@ -3775,26 +3779,9 @@ async function facturasHTML(year){
     ? facturados.map(m => `<span class="badge" style="background:rgba(52,211,153,.12); border-color:rgba(52,211,153,.3); color:var(--ok);">${m}</span>`).join(" ")
     : `<span class="note" style="margin:0;">Ninguno todavía</span>`;
   const chipsPendientesHTML = pendientes.map(m => `<span class="badge">${m}</span>`).join(" ");
-  const historialCardHTML = `
-  <div class="card">
-    <h2>📋 Historial de Planillas Emitidas</h2>
-    ${historialRows.length === 0 ? `<div class="note">Todavía no tienes ninguna factura registrada este año.</div>` : [...historialRows].reverse().map(h => {
-      const estadoPago = h.pagado ? {texto:'Pagado', icon:'✅', color:'var(--ok)'} : h.vencido ? {texto:'Vencido', icon:'⚠️', color:'var(--danger)'} : {texto:'Pendiente', icon:'⏳', color:'var(--accent)'};
-      return `
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 0; border-bottom:1px dashed var(--border);">
-        <div style="min-width:0;">
-          <div style="font-size:.88rem; font-weight:700;">${mesLabel(h.mes)} ${year}</div>
-          <div style="font-size:.78rem; color:var(--sub); margin-top:2px;">${h.origen} ${money(h.totalFactura)} (${kwh(h.consumoReal)}) · <span style="color:${estadoPago.color};">${estadoPago.texto} ${estadoPago.icon}</span></div>
-        </div>
-        <button onclick="generarReportePDFParaMes(${year}, '${h.mes}')" title="${LANG==='en'?'Download/print this invoice':'Descargar / imprimir esta factura'}" style="width:auto; flex:0 0 auto; padding:8px 10px; background:none; border:1px solid var(--border); color:var(--accent); border-radius:8px; cursor:pointer; font-size:1.1rem; line-height:1;">📄</button>
-      </div>`;
-    }).join("")}
-  </div>
-  `;
   return `
   ${heroAnualHTML}
   ${pagosCardHTML}
-  ${historialCardHTML}
   <div class="card">
     <h2>Meses Facturados — ${year}</h2>
     <div style="font-size:.72rem; color:var(--sub); margin-bottom:6px; font-weight:700; text-transform:uppercase; letter-spacing:.03em;">Con factura real</div>
@@ -3818,7 +3805,7 @@ async function facturasHTML(year){
     <h2>${t('tab_resumen')} ${year}</h2>
     <div style="overflow-x:auto;">
     <table>
-      <tr><th>${LANG==='en'?'Month':'Mes'}</th><th>${t('lect_ini')}</th><th>${t('lect_fin')}</th><th>${t('consumo')}</th><th>${t('origen')}</th><th>${t('total_factura')}</th><th>${t('estado')}</th></tr>
+      <tr><th>${LANG==='en'?'Month':'Mes'}</th><th>${t('lect_ini')}</th><th>${t('lect_fin')}</th><th>${t('consumo')}</th><th>${t('origen')}</th><th>${t('total_factura')}</th><th>${t('estado')}</th><th>${LANG==='en'?'Payment':'Pago'}</th><th>PDF</th></tr>
       ${rows}
     </table>
     </div>
