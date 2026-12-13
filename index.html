@@ -2622,11 +2622,7 @@ async function manejarBottomNav(key){
     const {year} = await encontrarMesActivo();
     navegarA('Gráficas', year);
   } else if(key === 'facturas'){
-    navegarA('Resumen Anual');
-    setTimeout(()=>{
-      const card = document.getElementById('pagosCard');
-      if(card) card.scrollIntoView({behavior:'smooth', block:'start'});
-    }, 0);
+    navegarA('Facturas');
   } else if(key === 'perfil'){
     navegarA('Ajustes');
   }
@@ -2640,6 +2636,7 @@ function actualizarBottomNav(){
   if(currentTab === 'Resumen Anual') key = 'inicio';
   else if(currentTab === 'Ajustes') key = 'perfil';
   else if(currentTab === 'Gráficas') key = 'graficas';
+  else if(currentTab === 'Facturas') key = 'facturas';
   document.querySelectorAll('.bn-item').forEach(b=>{
     b.classList.toggle('active', b.dataset.bn === key);
   });
@@ -2981,6 +2978,7 @@ async function renderContent(){
     if(currentTab==="Ajustes"){ el.innerHTML = await ajustesHTML(); attachAjustesEvents(); return; }
     if(currentTab==="Resumen Anual"){ el.innerHTML = await resumenHTML(currentYear); attachDiasPendientesEvents(); return; }
     if(currentTab==="Tarifa Eléctrica"){ el.innerHTML = tarifaHTML(); return; }
+    if(currentTab==="Facturas"){ el.innerHTML = await facturasHTML(currentYear); return; }
     if(currentTab==="Gráficas"){
       const {year, mes} = await encontrarMesActivo();
       el.innerHTML = await graficasHTML(year, mes);
@@ -3581,7 +3579,29 @@ function attachDiasPendientesEvents(){
   });
 }
 
+// Resumen Anual (Inicio) — pantalla liviana, sin nada de facturación: eso vive en la
+// pestaña Facturas. Solo la ficha del cliente y el recordatorio de días pendientes.
 async function resumenHTML(year){
+  await repararEncadenamientoFuturo();
+  const diasPendientesHTML = await buildDiasPendientesCard();
+  return `
+  <div class="card">
+    <h2>${LANG==='en'?'Client Info':'Ficha del Cliente'}</h2>
+    <div class="kv"><span>${LANG==='en'?'Name':'Nombre'}</span><span class="v">${CLIENTE.nombre||"-"}</span></div>
+    <div class="kv"><span>${LANG==='en'?'ID (cédula)':'Cédula'}</span><span class="v">${CLIENTE.cedula||"-"}</span></div>
+    <div class="kv"><span>${LANG==='en'?'Address':'Dirección'}</span><span class="v">${CLIENTE.direccion||"-"}</span></div>
+    <div class="kv"><span>${LANG==='en'?'Account':'Cuenta Contrato'}</span><span class="v blue">${CLIENTE.cuenta||"-"}</span></div>
+    <div class="kv"><span>${LANG==='en'?'Meter No.':'Medidor No.'}</span><span class="v">${CLIENTE.medidor||"-"}</span></div>
+    ${PERFILES.length > 1 ? `<div class="note" style="margin-top:8px;">${LANG==='en'?'Edit or switch profiles in Settings.':'Edita o cambia de perfil desde Ajustes.'}</div>` : ""}
+  </div>
+  ${diasPendientesHTML}
+  `;
+}
+
+// Facturas — toda la información de facturación real/estimada del año, movida aquí
+// para que no aparezca en Inicio (igual que las gráficas se movieron a su propia
+// pestaña).
+async function facturasHTML(year){
   // Se auto-repara la cadena de fechas cada vez que se abre esta pantalla, por si quedó
   // algún mes con un ajuste guardado que ya no coincide con el corte del mes anterior.
   await repararEncadenamientoFuturo();
@@ -3680,7 +3700,6 @@ async function resumenHTML(year){
       <td><span class="badge">${origen}</span></td>
     </tr>`;
   }
-  const diasPendientesHTML = await buildDiasPendientesCard();
   const hayVencidos = pagosPendientes.some(p => p.vencido);
   const pagosCardHTML = `
   <div class="card" id="pagosCard">
@@ -3721,17 +3740,7 @@ async function resumenHTML(year){
     : `<span class="note" style="margin:0;">Ninguno todavía</span>`;
   const chipsPendientesHTML = pendientes.map(m => `<span class="badge">${m}</span>`).join(" ");
   return `
-  <div class="card">
-    <h2>${LANG==='en'?'Client Info':'Ficha del Cliente'}</h2>
-    <div class="kv"><span>${LANG==='en'?'Name':'Nombre'}</span><span class="v">${CLIENTE.nombre||"-"}</span></div>
-    <div class="kv"><span>${LANG==='en'?'ID (cédula)':'Cédula'}</span><span class="v">${CLIENTE.cedula||"-"}</span></div>
-    <div class="kv"><span>${LANG==='en'?'Address':'Dirección'}</span><span class="v">${CLIENTE.direccion||"-"}</span></div>
-    <div class="kv"><span>${LANG==='en'?'Account':'Cuenta Contrato'}</span><span class="v blue">${CLIENTE.cuenta||"-"}</span></div>
-    <div class="kv"><span>${LANG==='en'?'Meter No.':'Medidor No.'}</span><span class="v">${CLIENTE.medidor||"-"}</span></div>
-    ${PERFILES.length > 1 ? `<div class="note" style="margin-top:8px;">${LANG==='en'?'Edit or switch profiles in Settings.':'Edita o cambia de perfil desde Ajustes.'}</div>` : ""}
-  </div>
   ${heroAnualHTML}
-  ${diasPendientesHTML}
   ${pagosCardHTML}
   <div class="card">
     <h2>Meses Facturados — ${year}</h2>
