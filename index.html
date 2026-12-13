@@ -3687,7 +3687,16 @@ async function resumenHTML(year){
   await repararEncadenamientoFuturo();
   const diasPendientesHTML = await buildDiasPendientesCard();
   const pagosCardHTML = await buildPagosCardHTML(year);
+  const saludo = saludoPorHora();
+  const nombreCliente = (CLIENTE.nombre||"").trim();
+  const mensajeBienvenida = LANG==='en'
+    ? 'Here\'s a quick look at your electricity account.'
+    : 'Aquí tienes un vistazo rápido de tu cuenta eléctrica.';
   return `
+  <div class="card" style="background:linear-gradient(135deg, var(--accent), var(--accent-deep)); color:#1a1206;">
+    <div style="font-size:1.1rem; font-weight:700;">👋 ${saludo}${nombreCliente ? ', '+nombreCliente : ''}</div>
+    <div style="margin-top:4px; font-size:.88rem; opacity:.9;">${mensajeBienvenida}</div>
+  </div>
   <div class="card">
     <h2>${LANG==='en'?'Client Info':'Ficha del Cliente'}</h2>
     <div class="kv"><span>${LANG==='en'?'Name':'Nombre'}</span><span class="v">${CLIENTE.nombre||"-"}</span></div>
@@ -5156,12 +5165,15 @@ async function entrarAPerfilDesdeBienvenida(p){
   else { await loadYears(); await loadOverrides(); buildFutureRanges(); currentYear = YEARS[0]||anioInicialPorDefecto(); currentTab = "Resumen Anual"; }
   entrarAlApp();
 }
-function mostrarPantallaBienvenida(){
-  cancelarAutoEntradaBienvenida();
+function saludoPorHora(){
   const hora = new Date().getHours();
-  const saludo = LANG==='en'
+  return LANG==='en'
     ? (hora < 12 ? 'Good morning' : hora < 19 ? 'Good afternoon' : 'Good evening')
     : (hora < 12 ? 'Buenos días' : hora < 19 ? 'Buenas tardes' : 'Buenas noches');
+}
+function mostrarPantallaBienvenida(){
+  cancelarAutoEntradaBienvenida();
+  const saludo = saludoPorHora();
   document.getElementById('landingTitle').textContent = `${saludo}`;
   document.getElementById('landingSub').textContent = LANG==='en'
     ? 'Choose a profile or create a new one to continue tracking your electricity consumption.'
