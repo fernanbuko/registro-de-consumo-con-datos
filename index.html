@@ -2575,11 +2575,24 @@ function prevMonthRef(year, mes){
   return {year, mes: MESES[idx-1]};
 }
 
-async function compararConMesAnterior(year, mes, diasTranscurridos){
+async function compararConMesAnterior(year, mes, diasTranscurridos, diasTotalesPeriodo){
   if(diasTranscurridos < 1) return null;
   const prevRef = prevMonthRef(year, mes);
   if(!prevRef) return null;
   const prevC = await computeMonth(prevRef.year, prevRef.mes);
+  // Si el mes ya está completo (todos sus días tienen consumo cargado), comparar
+  // "los mismos días" contra el mes anterior casi nunca funciona: los periodos de
+  // facturación no duran siempre lo mismo (28 a 33 días), así que el mes anterior
+  // rara vez tiene esa misma cantidad de días válidos — por eso meses ya cerrados
+  // se quedaban sin el % de variación. En ese caso comparamos el total completo de
+  // ambos meses en vez de recortar el mes anterior a una cantidad de días fija.
+  if(diasTotalesPeriodo !== undefined && diasTranscurridos >= diasTotalesPeriodo){
+    const prevCompleto = prevC.rows.length > 0 && prevC.rows.every(r => r.consumo !== null);
+    if(!prevCompleto) return null;
+    const prevConsumo = prevC.consumoIngresado;
+    if(prevConsumo <= 0) return null;
+    return {prevRef, prevConsumo, diasComparados: prevC.rows.length, totalVsTotal: true};
+  }
   const subset = prevC.rows.slice(1, diasTranscurridos+1);
   const validSubset = subset.filter(r=>r.consumo!==null);
   if(validSubset.length < diasTranscurridos) return null;
@@ -4071,7 +4084,7 @@ async function buildStatsSections(year, mes){
   const lecturaSimple = hist ? {ini:null, fin:null} : await loadLecturaSimple(year, mes);
   const analisis = analizarMes(c, subsidioExtra);
   ULTIMO_ANALISIS_MES = analisis;
-  const comparacionMes = await compararConMesAnterior(year, mes, analisis.diasTranscurridos);
+  const comparacionMes = await compararConMesAnterior(year, mes, analisis.diasTranscurridos, analisis.diasTotalesPeriodo);
 
   const tieneFacturaManual = manual.total!==null && manual.total!==undefined;
   let verifHTML = `
@@ -4375,7 +4388,7 @@ async function buildStatsSections(year, mes){
     tendenciaHeroHTML = `
     <div style="display:flex; align-items:center; gap:6px; margin-top:8px;">
       <span style="font-size:.8rem; font-weight:700; color:${colorDiff};">
-        ${Math.abs(diff)<5 ? '➡️' : (subiendo ? '📈' : '📉')} ${Math.abs(diff).toFixed(0)}% ${subiendo ? 'más' : 'menos'} que ${mesLabel(comparacionMes.prevRef.mes)} a esta altura
+        ${Math.abs(diff)<5 ? '➡️' : (subiendo ? '📈' : '📉')} ${Math.abs(diff).toFixed(0)}% ${subiendo ? 'más' : 'menos'} que ${mesLabel(comparacionMes.prevRef.mes)}${comparacionMes.totalVsTotal ? '' : ' a esta altura'}
       </span>
     </div>`;
     gaugeHeroHTML = svgGauge(Math.min(1, Math.abs(diff)/30), colorDiff, (subiendo?'+':'-')+Math.abs(diff).toFixed(0)+'%', 'vs. mes ant.');
