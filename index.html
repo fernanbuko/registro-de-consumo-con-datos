@@ -601,6 +601,27 @@ const entryHora = entry => {
 const kwh = n => n===null||n===undefined||isNaN(n) ? "-" : n.toFixed(2)+" kWh";
 const rate = n => n===null||n===undefined||isNaN(n) ? "-" : "$"+n.toFixed(4);
 
+// Dibuja un medidor circular (anillo de progreso) en SVG puro — se usa en la tarjeta
+// hero del mes y en la Meta de Ahorro. "fraccion" va de 0 a 1 (qué tan lleno se ve el
+// anillo); "color" es el color del trazo; "texto" es lo que se muestra en el centro.
+function svgGauge(fraccion, color, texto, subtexto, size){
+  size = size || 76;
+  const r = size/2 - 6;
+  const c = 2 * Math.PI * r;
+  const f = Math.max(0, Math.min(1, fraccion));
+  return `
+  <div style="position:relative; width:${size}px; height:${size}px; flex:0 0 auto;">
+    <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+      <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="var(--border)" stroke-width="7"/>
+      <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c*(1-f)).toFixed(1)}" transform="rotate(-90 ${size/2} ${size/2})"/>
+    </svg>
+    <div style="position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;">
+      <span style="font-size:${size>60?'.8rem':'.68rem'}; font-weight:700; color:${color}; font-family:var(--font-display);">${texto}</span>
+      ${subtexto ? `<span style="font-size:.52rem; color:var(--sub); margin-top:1px;">${subtexto}</span>` : ""}
+    </div>
+  </div>`;
+}
+
 function dateRange(a,b){
   const out=[]; let d=new Date(a+"T00:00:00"); const end=new Date(b+"T00:00:00");
   while(d<=end){ out.push(d.toISOString().slice(0,10)); d.setDate(d.getDate()+1); }
@@ -3880,15 +3901,15 @@ async function buildStatsSections(year, mes){
     const real = facturaReal(mes);
     realHTML = `
     <h3>Facturación Real</h3>
-    <div class="kv"><span>Valor Consumo</span><span class="v blue">${money(real.valor_consumo)}</span></div>
-    <div class="kv"><span>Comercialización</span><span class="v blue">${money(real.comercial)}</span></div>
-    <div class="kv"><span>Subsidio Cruzado Solidario (+)</span><span class="v blue">${money(real.subsidio_cruzado)}</span></div>
-    ${real.compensacion ? `<div class="kv"><span>Compensación D.E. 379 (-)</span><span class="v blue">${money(-real.compensacion)}</span></div>` : ""}
-    <div class="kv"><span>Subsidio Adulto Mayor (-)</span><span class="v blue">${money(-real.subsidio_adulto)}</span></div>
+    <div class="kv"><span>⚡ Valor Consumo</span><span class="v blue">${money(real.valor_consumo)}</span></div>
+    <div class="kv"><span>💳 Comercialización</span><span class="v blue">${money(real.comercial)}</span></div>
+    <div class="kv"><span>🤝 Subsidio Cruzado Solidario (+)</span><span class="v blue">${money(real.subsidio_cruzado)}</span></div>
+    ${real.compensacion ? `<div class="kv"><span>🎁 Compensación D.E. 379 (-)</span><span class="v blue">${money(-real.compensacion)}</span></div>` : ""}
+    <div class="kv"><span>👴 Subsidio Adulto Mayor (-)</span><span class="v blue">${money(-real.subsidio_adulto)}</span></div>
     <div class="kv"><span>Subtotal Servicio Eléctrico</span><span class="v">${money(real.subtotalSE)}</span></div>
-    <div class="kv"><span>Alumbrado Público</span><span class="v blue">${money(real.alumbrado)}</span></div>
+    <div class="kv"><span>💡 Alumbrado Público</span><span class="v blue">${money(real.alumbrado)}</span></div>
     <div class="kv"><span>Total SE y AP</span><span class="v">${money(real.totalSEAP)}</span></div>
-    <div class="kv"><span>Bomberos</span><span class="v blue">${money(real.bomberos)}</span></div>
+    <div class="kv"><span>🚒 Bomberos</span><span class="v blue">${money(real.bomberos)}</span></div>
     <div class="kv totalrow"><span>VALOR TOTAL FACTURA</span><span class="v">${money(real.totalFactura)}</span></div>`;
   } else {
     realHTML = `
@@ -3915,19 +3936,38 @@ async function buildStatsSections(year, mes){
   if(!sim){
     simHTML += `<div class="note">Ingresa lecturas para ver la estimación.</div>`;
   } else {
+    // Rango tarifario: dónde cae el consumo de este mes frente al umbral de la Tarifa
+    // Dignidad (o el real de tu Unidad de Negocio, si la configuraste) — puramente
+    // visual, usa el mismo umbral que ya calcula valorEnergiaPorConsumo().
+    const umbralUNrango = UMBRALES_SOLIDARIO_POR_UN[UNIDAD_NEGOCIO];
+    const dignidadHastaRango = umbralUNrango ? umbralUNrango.recibeHasta : DIGNIDAD_KWH;
+    const escalaMaxRango = Math.max(dignidadHastaRango*3, c.consumoIngresado*1.15, 300);
+    const pctDignidadRango = Math.min(100, (dignidadHastaRango/escalaMaxRango)*100);
+    const pctActualRango = Math.min(100, (c.consumoIngresado/escalaMaxRango)*100);
+    const rangoTarifarioHTML = `
+    <div style="margin:10px 0 16px;">
+      <div class="note" style="margin:0 0 8px;">Tu consumo: <b style="color:var(--text);">${kwh(c.consumoIngresado)}</b> — Tarifa Dignidad aplica hasta ${dignidadHastaRango} kWh</div>
+      <div style="position:relative; height:10px; border-radius:5px; background:linear-gradient(90deg, var(--ok) 0%, var(--ok) ${pctDignidadRango}%, var(--accent) ${pctDignidadRango}%, var(--accent) 100%);">
+        <div style="position:absolute; top:-4px; left:calc(${pctActualRango}% - 1.5px); width:3px; height:18px; background:var(--text); border-radius:2px;"></div>
+      </div>
+      <div style="display:flex; justify-content:space-between; font-size:.62rem; color:var(--sub); margin-top:4px;">
+        <span>0 kWh</span><span>${dignidadHastaRango} kWh (Dignidad)</span><span>${escalaMaxRango.toFixed(0)}+ kWh</span>
+      </div>
+    </div>`;
     simHTML += `
     <div class="kv"><span>Consumo del periodo</span><span class="v green">${kwh(c.consumoIngresado)}</span></div>
     ${sim.esDignidad ? `<div class="note" style="color:var(--ok); margin:4px 0 8px;">✅ Este mes consumió ${DIGNIDAD_KWH} kWh o menos, así que se aplicó la Tarifa de la Dignidad (más barata) en vez del promedio normal.</div>` : ""}
-    <div class="kv"><span>${sim.esDignidad ? "Tarifa de la Dignidad aplicada" : "Tarifa energía promedio"}</span><span class="v green">${rate(sim.tarifaProm)}/kWh</span></div>
-    <div class="kv"><span>Valor Consumo estimado</span><span class="v">${money(sim.valorConsumo)}</span></div>
-    <div class="kv"><span>Comercialización</span><span class="v green">${money(FIXED.comercial)}</span></div>
-    <div class="kv"><span>Subsidio Cruzado estimado (+)</span><span class="v">${money(sim.subsidioCruzado)}</span></div>
-    ${sim.subsidioExtraVal ? `<div class="kv"><span>Subsidio extraordinario del Gobierno (-)</span><span class="v blue">${money(-sim.subsidioExtraVal)}</span></div>` : ""}
-    <div class="kv"><span>Subsidio Adulto Mayor (-)</span><span class="v green">${money(-FIXED.subsidio_adulto)}</span></div>
+    ${rangoTarifarioHTML}
+    <div class="kv"><span>⚡ ${sim.esDignidad ? "Tarifa de la Dignidad aplicada" : "Tarifa energía promedio"}</span><span class="v green">${rate(sim.tarifaProm)}/kWh</span></div>
+    <div class="kv"><span>⚡ Valor Consumo estimado</span><span class="v">${money(sim.valorConsumo)}</span></div>
+    <div class="kv"><span>💳 Comercialización</span><span class="v green">${money(FIXED.comercial)}</span></div>
+    <div class="kv"><span>🤝 Subsidio Cruzado estimado (+)</span><span class="v">${money(sim.subsidioCruzado)}</span></div>
+    ${sim.subsidioExtraVal ? `<div class="kv"><span>🎁 Subsidio extraordinario del Gobierno (-)</span><span class="v blue">${money(-sim.subsidioExtraVal)}</span></div>` : ""}
+    <div class="kv"><span>👴 Subsidio Adulto Mayor (-)</span><span class="v green">${money(-FIXED.subsidio_adulto)}</span></div>
     <div class="kv"><span>Subtotal SE</span><span class="v">${money(sim.subtotalSE)}</span></div>
-    <div class="kv"><span>Alumbrado Público estimado</span><span class="v">${money(sim.alumbrado)}</span></div>
+    <div class="kv"><span>💡 Alumbrado Público estimado</span><span class="v">${money(sim.alumbrado)}</span></div>
     <div class="kv"><span>Total SE y AP estimado</span><span class="v">${money(sim.totalSEAP)}</span></div>
-    <div class="kv"><span>Bomberos</span><span class="v green">${money(FIXED.bomberos)}</span></div>
+    <div class="kv"><span>🚒 Bomberos</span><span class="v green">${money(FIXED.bomberos)}</span></div>
     <div class="kv totalrow"><span>TOTAL FACTURA ESTIMADA</span><span class="v">${money(sim.totalFactura)}</span></div>
     ${hist ? `<div class="kv"><span>Diferencia vs. factura real</span><span class="v">${money(sim.totalFactura - facturaReal(mes).totalFactura)}</span></div>` : ""}
     ${(!hist && tieneFacturaManual) ? `<div class="kv"><span>Diferencia vs. factura ingresada</span><span class="v">${money(sim.totalFactura - manual.total)}</span></div>` : ""}
@@ -3962,61 +4002,170 @@ async function buildStatsSections(year, mes){
     ${meta && analisis.simProyeccion ? (()=>{
       const pct = Math.min(100, (analisis.simProyeccion.totalFactura/meta)*100);
       const excedido = analisis.simProyeccion.totalFactura > meta;
-      return `<div style="background:var(--card2); border-radius:8px; height:22px; overflow:hidden; margin-bottom:6px;">
-        <div style="width:${pct}%; height:100%; background:${excedido ? 'var(--danger)' : 'var(--ok)'};"></div>
+      const colorGauge = excedido ? 'var(--danger)' : 'var(--accent)';
+      // Consumo diario recomendado para los días que quedan, para no pasarte de la
+      // meta — convierte la meta (en $) a un "presupuesto" de kWh usando la tarifa
+      // promedio que ya calcula el Simulador, puramente orientativo.
+      const diasRestantes = analisis.diasTotalesPeriodo - analisis.diasTranscurridos;
+      let recomendacionHTML = "";
+      if(diasRestantes > 0 && sim && sim.tarifaProm > 0){
+        const presupuestoKwhTotal = meta / sim.tarifaProm;
+        const kwhDisponibleRestante = presupuestoKwhTotal - c.consumoIngresado;
+        const recomendadoDiario = kwhDisponibleRestante / diasRestantes;
+        recomendacionHTML = recomendadoDiario > 0
+          ? `<div class="note" style="margin-top:8px;">Para no pasarte, consume ≤ <b style="color:var(--text);">${recomendadoDiario.toFixed(1)} kWh/día</b> los ${diasRestantes} días que quedan.</div>`
+          : `<div class="note" style="margin-top:8px; color:var(--danger);">⚠️ Ya no queda margen diario para cumplir la meta al ritmo actual.</div>`;
+      }
+      return `
+      <div style="display:flex; align-items:center; gap:16px;">
+        ${svgGauge(pct/100, colorGauge, pct.toFixed(0)+'%')}
+        <div style="flex:1;">
+          <div class="note" style="margin:0;">Meta: <b style="color:var(--text);">${money(meta)}</b></div>
+          <div class="note" style="margin:4px 0 0;">Proyección: <b style="color:${colorGauge};">${money(analisis.simProyeccion.totalFactura)}</b></div>
+          ${excedido ? `<div class="note" style="margin:4px 0 0; color:var(--danger);">⚠️ Ya supera tu meta</div>` : ""}
+        </div>
       </div>
-      <div class="note">${excedido ? `⚠️ Tu proyección (${money(analisis.simProyeccion.totalFactura)}) ya supera tu meta de ${money(meta)}.` : `Vas ${pct.toFixed(0)}% de tu meta de ${money(meta)}, según la proyección actual.`}</div>`;
+      ${recomendacionHTML}`;
     })() : meta ? `<div class="note">Ingresa más lecturas para calcular tu progreso contra la meta.</div>` : ""}
     `;
 
   const hoy = todayISO();
   const filaHoy = c.rows.find(r => r.fecha === hoy);
   const faltaHoy = !!filaHoy && filaHoy.lectura === null;
-  const faltaHoyHTML = faltaHoy ? `<div class="estado pend" style="margin-top:10px;">📅 Todavía no has ingresado la lectura de hoy (${fmtDate(hoy)}). ¡No dejes que se te acumule!</div>` : "";
+  let faltaHoyHTML = "";
+  if(faltaHoy){
+    // Busca la última lectura ya ingresada antes de hoy, dentro de este mismo mes, para
+    // mostrarla como referencia en la tarjeta de acción rápida.
+    const idxHoy = c.rows.findIndex(r => r.fecha === hoy);
+    let anteriorFila = null;
+    for(let i=idxHoy-1; i>=0; i--){ if(c.rows[i].lectura!==null){ anteriorFila = c.rows[i]; break; } }
+    faltaHoyHTML = `
+    <div style="background:linear-gradient(120deg, rgba(255,138,61,.14), rgba(255,138,61,.03)); border:1px solid rgba(255,138,61,.3); border-radius:var(--radius-md); padding:14px; margin-top:10px;">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <div style="width:36px; height:36px; border-radius:11px; background:rgba(255,138,61,.2); display:flex; align-items:center; justify-content:center; font-size:16px; flex:0 0 auto;">📟</div>
+        <div>
+          <div style="font-size:.85rem; font-weight:700;">Ingresa la lectura de hoy</div>
+          <div style="font-size:.7rem; color:var(--sub); margin-top:1px;">${anteriorFila ? `Última: ${kwh(anteriorFila.lectura)} (${fmtDate(anteriorFila.fecha)})` : "Todavía no tienes lecturas este mes"}</div>
+        </div>
+      </div>
+      <button id="irALecturaHoyBtn" style="width:100%; margin-top:10px; padding:9px;">Ingresar lectura</button>
+    </div>`;
+  }
   const calendarHTML = buildCalendarHTML(c, analisis);
+
+  // "Días de Mayor Consumo": ranking de los 3 días con más consumo del mes, con su
+  // posición relativa al día más alto y si cayó en fin de semana — todo con datos que
+  // ya están en c.rows, nada inventado. Solo se muestra con al menos 3 días de dato
+  // (mismo umbral que usa analizarMes para detectar consumos inusuales).
+  let topDiasHTML = "";
+  if(analisis.n >= 3){
+    const medallas = ['🥇','🥈','🥉'];
+    const topDias = c.rows.filter(r=>r.consumo!==null).sort((a,b)=>b.consumo-a.consumo).slice(0,3);
+    const maxTopConsumo = topDias[0].consumo || 1;
+    topDiasHTML = topDias.map((r,i)=>{
+      const dow = new Date(r.fecha+"T00:00:00").getDay();
+      const esFinde = (dow===0 || dow===6);
+      const pct = Math.max(4, Math.round((r.consumo/maxTopConsumo)*100));
+      return `
+      <div style="display:flex; align-items:center; gap:12px; padding:10px 0; border-bottom:1px dashed var(--border);">
+        <span style="font-size:1.1rem; flex:0 0 auto;">${medallas[i]}</span>
+        <div style="flex:1; min-width:0;">
+          <div style="font-size:.82rem; font-weight:700;">${fmtDate(r.fecha)} <span style="color:var(--sub); font-size:.85em;">${diaSemanaCorta(r.fecha)}</span></div>
+          <div style="height:6px; border-radius:3px; background:var(--card2); overflow:hidden; margin-top:5px;"><div style="height:100%; width:${pct}%; background:linear-gradient(90deg, var(--accent), var(--ok));"></div></div>
+        </div>
+        <div style="text-align:right; flex:0 0 auto;">
+          <div style="font-size:.8rem; font-weight:700; font-family:var(--font-display);">${kwh(r.consumo)}</div>
+          <div style="font-size:.64rem; color:var(--sub);">${esFinde ? "Fin de semana" : "Entre semana"}</div>
+        </div>
+      </div>`;
+    }).join("");
+  }
+
+  // "Patrón Semanal": promedio de consumo por día de la semana (Lun..Dom), para ver si
+  // hay un patrón de más gasto en fin de semana — también con datos reales de c.rows.
+  let patronSemanalHTML = "";
+  if(analisis.n >= 5){
+    const sumas = [0,0,0,0,0,0,0], cuentas = [0,0,0,0,0,0,0];
+    c.rows.forEach(r=>{
+      if(r.consumo===null) return;
+      const dow = new Date(r.fecha+"T00:00:00").getDay(); // 0=Dom..6=Sáb
+      sumas[dow] += r.consumo; cuentas[dow]++;
+    });
+    const promedios = sumas.map((s,i)=> cuentas[i]>0 ? s/cuentas[i] : 0);
+    const maxProm = Math.max(...promedios, 0.01);
+    const ordenDias = [1,2,3,4,5,6,0]; // Lun..Dom
+    const filasSemana = ordenDias.map(dow=>{
+      const esFinde = (dow===0 || dow===6);
+      const pct = Math.max(cuentas[dow]>0 ? 4 : 0, Math.round((promedios[dow]/maxProm)*100));
+      return `
+      <div style="display:flex; align-items:center; gap:10px; margin-bottom:9px;">
+        <span style="font-size:.72rem; color:var(--sub); width:30px; flex:0 0 auto;">${DIAS_CORTOS[dow]}</span>
+        <div style="flex:1; height:8px; border-radius:4px; background:var(--card2); overflow:hidden;"><div style="height:100%; width:${pct}%; background:${esFinde ? 'var(--accent)' : 'var(--blue)'};"></div></div>
+        <span style="font-size:.72rem; font-weight:700; width:60px; text-align:right; flex:0 0 auto;">${cuentas[dow]>0 ? kwh(promedios[dow]) : "—"}</span>
+      </div>`;
+    }).join("");
+    const sumFinde = sumas[0]+sumas[6], cntFinde = cuentas[0]+cuentas[6];
+    const sumSemana = sumas[1]+sumas[2]+sumas[3]+sumas[4]+sumas[5], cntSemana = cuentas[1]+cuentas[2]+cuentas[3]+cuentas[4]+cuentas[5];
+    let notaFindeHTML = "";
+    if(cntFinde>0 && cntSemana>0){
+      const avgFinde = sumFinde/cntFinde, avgSemana = sumSemana/cntSemana;
+      if(avgSemana>0){
+        const diffFinde = ((avgFinde-avgSemana)/avgSemana)*100;
+        if(Math.abs(diffFinde) >= 10){
+          notaFindeHTML = `<div class="note" style="margin-top:8px; ${diffFinde>0 ? 'color:var(--accent);' : 'color:var(--ok);'}">${diffFinde>0 ? '⚠️' : '✅'} Los fines de semana consumes ${Math.abs(diffFinde).toFixed(0)}% ${diffFinde>0 ? 'más' : 'menos'} que entre semana.</div>`;
+        }
+      }
+    }
+    patronSemanalHTML = filasSemana + notaFindeHTML;
+  }
 
   // Tarjeta "hero" con el consumo acumulado del mes y su tendencia vs. el mes
   // anterior (misma cantidad de días) — puramente visual, no agrega estado nuevo.
-  let tendenciaHeroHTML = "";
+  let tendenciaHeroHTML = "", gaugeHeroHTML = "";
   if(comparacionMes && comparacionMes.prevConsumo > 0){
     const diff = ((c.consumoIngresado - comparacionMes.prevConsumo) / comparacionMes.prevConsumo) * 100;
     const subiendo = diff > 0;
+    const colorDiff = Math.abs(diff)<5 ? 'var(--sub)' : (subiendo ? 'var(--danger)' : 'var(--ok)');
     tendenciaHeroHTML = `
     <div style="display:flex; align-items:center; gap:6px; margin-top:8px;">
-      <span style="font-size:.8rem; font-weight:700; color:${Math.abs(diff)<5 ? 'var(--sub)' : (subiendo ? 'var(--danger)' : 'var(--ok)')};">
+      <span style="font-size:.8rem; font-weight:700; color:${colorDiff};">
         ${Math.abs(diff)<5 ? '➡️' : (subiendo ? '📈' : '📉')} ${Math.abs(diff).toFixed(0)}% ${subiendo ? 'más' : 'menos'} que ${mesLabel(comparacionMes.prevRef.mes)} a esta altura
       </span>
     </div>`;
+    gaugeHeroHTML = svgGauge(Math.min(1, Math.abs(diff)/30), colorDiff, (subiendo?'+':'-')+Math.abs(diff).toFixed(0)+'%', 'vs. mes ant.');
   }
   const heroHTML = `
     <div style="position:absolute; top:-50px; right:-30px; width:170px; height:170px; border-radius:50%; background:radial-gradient(circle, rgba(255,138,61,.2), transparent 70%); pointer-events:none;"></div>
-    <div style="position:relative;">
-      <div style="font-size:.7rem; color:var(--sub); font-weight:700; letter-spacing:.04em; text-transform:uppercase;">Consumo acumulado</div>
-      <div style="display:flex; align-items:baseline; gap:8px; margin-top:6px;">
-        <span style="font-size:2.3rem; font-weight:700; font-family:var(--font-display); color:var(--text);">${c.consumoIngresado.toFixed(0)}</span>
-        <span style="font-size:.9rem; color:var(--sub); font-weight:600;">kWh</span>
+    <div style="position:relative; display:flex; align-items:center; gap:14px;">
+      <div style="flex:1; min-width:0;">
+        <div style="font-size:.7rem; color:var(--sub); font-weight:700; letter-spacing:.04em; text-transform:uppercase;">Consumo acumulado</div>
+        <div style="display:flex; align-items:baseline; gap:8px; margin-top:6px;">
+          <span style="font-size:2.3rem; font-weight:700; font-family:var(--font-display); color:var(--text);">${c.consumoIngresado.toFixed(0)}</span>
+          <span style="font-size:.9rem; color:var(--sub); font-weight:600;">kWh</span>
+        </div>
+        ${tendenciaHeroHTML}
       </div>
-      ${tendenciaHeroHTML}
-      <div style="height:1px; background:var(--border); margin:16px 0 12px;"></div>
-      <div style="display:flex; justify-content:space-between; gap:8px;">
-        <div>
-          <div style="font-size:.66rem; color:var(--sub); margin-bottom:2px;">Días con dato</div>
-          <div style="font-size:.92rem; font-weight:700; font-family:var(--font-display);">${analisis.diasTranscurridos} / ${analisis.diasTotalesPeriodo}</div>
-        </div>
-        <div>
-          <div style="font-size:.66rem; color:var(--sub); margin-bottom:2px;">Promedio/día</div>
-          <div style="font-size:.92rem; font-weight:700; font-family:var(--font-display);">${kwh(analisis.promedio)}</div>
-        </div>
-        <div>
-          <div style="font-size:.66rem; color:var(--sub); margin-bottom:2px;">Proyección mes</div>
-          <div style="font-size:.92rem; font-weight:700; font-family:var(--font-display); color:var(--accent);">${kwh(analisis.proyeccionConsumo)}</div>
-        </div>
+      ${gaugeHeroHTML}
+    </div>
+    <div style="position:relative; height:1px; background:var(--border); margin:16px 0 12px;"></div>
+    <div style="position:relative; display:flex; justify-content:space-between; gap:8px;">
+      <div>
+        <div style="font-size:.66rem; color:var(--sub); margin-bottom:2px;">Días con dato</div>
+        <div style="font-size:.92rem; font-weight:700; font-family:var(--font-display);">${analisis.diasTranscurridos} / ${analisis.diasTotalesPeriodo}</div>
+      </div>
+      <div>
+        <div style="font-size:.66rem; color:var(--sub); margin-bottom:2px;">Promedio/día</div>
+        <div style="font-size:.92rem; font-weight:700; font-family:var(--font-display);">${kwh(analisis.promedio)}</div>
+      </div>
+      <div>
+        <div style="font-size:.66rem; color:var(--sub); margin-bottom:2px;">Proyección mes</div>
+        <div style="font-size:.92rem; font-weight:700; font-family:var(--font-display); color:var(--accent);">${kwh(analisis.proyeccionConsumo)}</div>
       </div>
     </div>
   `;
 
   const facturaFoto = await loadFacturaFoto(year, mes);
-  return {c, hist, manual, subsidioExtra, meta, lecturaSimple, analisis, comparacionMes, tieneFacturaManual, verifHTML, realHTML, simHTML, simpleHTML, proyeccionHTML, heroHTML, hoy, faltaHoy, faltaHoyHTML, calendarHTML, facturaFoto};
+  return {c, hist, manual, subsidioExtra, meta, lecturaSimple, analisis, comparacionMes, tieneFacturaManual, verifHTML, realHTML, simHTML, simpleHTML, proyeccionHTML, heroHTML, topDiasHTML, patronSemanalHTML, hoy, faltaHoy, faltaHoyHTML, calendarHTML, facturaFoto};
 }
 
 // Vuelve a calcular y refrescar SOLO las tarjetas de Verificación, Facturación/Simulador
@@ -4032,7 +4181,9 @@ async function actualizarStatsEnVivo(year, mes){
   const faltaHoyBanner = document.getElementById('faltaHoyBanner');
   const simpleCard = document.getElementById('simpleCard');
   const heroCard = document.getElementById('heroCard');
-  if(!verifCard && !realCard && !simCard && !proyeccionCard && !calendarCard && !faltaHoyBanner && !simpleCard && !heroCard) return; // no estamos viendo este mes
+  const topDiasCard = document.getElementById('topDiasCard');
+  const patronSemanalCard = document.getElementById('patronSemanalCard');
+  if(!verifCard && !realCard && !simCard && !proyeccionCard && !calendarCard && !faltaHoyBanner && !simpleCard && !heroCard && !topDiasCard && !patronSemanalCard) return; // no estamos viendo este mes
 
   const s = await buildStatsSections(year, mes);
   if(verifCard) verifCard.innerHTML = s.verifHTML;
@@ -4044,6 +4195,8 @@ async function actualizarStatsEnVivo(year, mes){
   if(faltaHoyBanner) faltaHoyBanner.innerHTML = s.faltaHoyHTML;
   if(simpleCard) simpleCard.innerHTML = s.simpleHTML;
   if(heroCard) heroCard.innerHTML = s.heroHTML;
+  if(topDiasCard) topDiasCard.innerHTML = s.topDiasHTML || '<div class="note">Ingresa al menos 3 días con lectura para ver este ranking.</div>';
+  if(patronSemanalCard) patronSemanalCard.innerHTML = s.patronSemanalHTML || '<div class="note">Ingresa al menos 5 días con lectura para ver el patrón semanal.</div>';
 
   attachStatsCardEvents(year, mes);
 }
@@ -4091,6 +4244,14 @@ function attachStatsCardEvents(year, mes){
       if(!(await confirmarModal('¿Borrar la lectura anterior y actual del Modo Simple de este mes? Esto no afecta tus lecturas día a día.', {peligroso:true}))) return;
       await saveLecturaSimple(year, mes, {ini:null, fin:null});
       await actualizarStatsEnVivo(year, mes);
+    });
+  }
+  const irALecturaHoyBtn = document.getElementById('irALecturaHoyBtn');
+  if(irALecturaHoyBtn){
+    irALecturaHoyBtn.addEventListener('click', ()=>{
+      const hoyFoco = todayISO();
+      const inp = document.querySelector(`.lect-input[data-fecha="${hoyFoco}"]`);
+      if(inp){ inp.scrollIntoView({behavior:'smooth', block:'center'}); inp.focus(); }
     });
   }
 }
@@ -4206,6 +4367,14 @@ async function monthHTML(year, mes){
     <div class="daysbox"><div style="overflow-x:auto;"><table><tr><th>${t('fecha')}</th><th>${t('lectura_kwh')}</th><th>${t('hora')}</th><th>${t('consumo_diario')}</th><th>${LANG==='en'?'Photo':'Foto'}</th></tr>${daysHTML}</table></div></div>
   </div>
   <div class="card"><h2>${t('verificacion')}</h2><div id="verifCard">${s.verifHTML}</div></div>
+  <div class="card">
+    <h2>🔥 Días de Mayor Consumo</h2>
+    <div id="topDiasCard">${s.topDiasHTML || '<div class="note">Ingresa al menos 3 días con lectura para ver este ranking.</div>'}</div>
+  </div>
+  <div class="card">
+    <h2>Patrón Semanal</h2>
+    <div id="patronSemanalCard">${s.patronSemanalHTML || '<div class="note">Ingresa al menos 5 días con lectura para ver el patrón semanal.</div>'}</div>
+  </div>
   <div class="card">
     <h2>${LANG==='en'?'Calendar View':'Vista de Calendario'}</h2>
     <div id="calendarCard">${s.calendarHTML}</div>
