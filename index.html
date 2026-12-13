@@ -3370,17 +3370,7 @@ async function ajustesHTML(){
     <div class="note">Estos avisos llegan aunque tengas la app cerrada.</div>
   </div>
   ` : ''}
-
-  <div class="card">
-    <h2>${LANG==='en' ? 'Before Sharing This App' : 'Antes de Compartir Esta App'}</h2>
-    <div class="note" style="margin-bottom:12px;">${LANG==='en'
-      ? "Your data lives in this browser, not inside the file itself — so if you send the .html file to someone else's device, they normally won't see your data at all. But if you want to be 100% sure (e.g. sharing from the same device/browser), this wipes every profile and all their data, leaving the app completely blank."
-      : "Tus datos viven en este navegador, no dentro del archivo — así que si envías el .html a otro dispositivo, esa persona normalmente no vería tus datos para nada. Pero si quieres estar 100% seguro (ej. si lo compartes desde el mismo dispositivo/navegador), esto borra todos los perfiles y sus datos, dejando la app completamente en blanco."}</div>
-    <div style="display:flex; gap:8px; flex-wrap:wrap;">
-      <button id="borrarTodoBtn" style="width:auto; padding:8px 14px; background:var(--card2); color:var(--danger); border:1px solid var(--border);">${LANG==='en' ? '🗑️ Wipe everything (leave app blank)' : '🗑️ Borrar todo (dejar la app en blanco)'}</button>
-      <button id="compartirAppBtnAjustes" style="width:auto; padding:8px 14px; background:var(--card2); color:var(--text); border:1px solid var(--border);">${LANG==='en' ? '📤 Share this app' : '📤 Compartir esta app'}</button>
-    </div>
-  </div>`;
+`;
 }
 
 function attachAjustesEvents(){
@@ -3542,24 +3532,6 @@ function attachAjustesEvents(){
       volverAPantallaDeInicio();
     });
   }
-  const borrarTodoBtn = document.getElementById('borrarTodoBtn');
-  if(borrarTodoBtn){
-    borrarTodoBtn.addEventListener('click', async ()=>{
-      const msg1 = LANG==='en'
-        ? 'This will permanently delete EVERY profile and all their data (years, readings, invoices, client info). This cannot be undone. Continue?'
-        : 'Esto borrará PERMANENTEMENTE todos los perfiles y todos sus datos (años, lecturas, facturas, datos del cliente). No se puede deshacer. ¿Continuar?';
-      if(!(await confirmarModal(msg1, {peligroso:true}))) return;
-      const msg2 = LANG==='en' ? 'Are you sure? This is your last chance to cancel.' : '¿Estás seguro? Esta es tu última oportunidad para cancelar.';
-      if(!(await confirmarModal(msg2, {peligroso:true}))) return;
-      await borrarTodoParaCompartir();
-      volverAPantallaDeInicio();
-    });
-  }
-  const compartirBtnAjustes = document.getElementById('compartirAppBtnAjustes');
-  if(compartirBtnAjustes){
-    compartirBtnAjustes.addEventListener('click', iniciarFlujoCompartir);
-  }
-
   const agregarColaboradorBtn = document.getElementById('agregarColaboradorBtn');
   if(agregarColaboradorBtn){
     wireQuitarColaboradorBtns();
