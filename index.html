@@ -416,6 +416,10 @@ let FIREBASE_UID = null;      // se llena al iniciar sesión
 let FIREBASE_DATOS = {};      // copia en memoria de los datos guardados en la nube de este usuario
 let MODO_INVITADO = false;    // true mientras se explora la demo — nada de esto se guarda de verdad
 let INVITADO_DATOS = {};      // almacén en memoria, solo para la sesión de demo
+let bienvenidaAutoEntradaTimer = null; // temporizador para entrar solo si hay un único perfil
+function cancelarAutoEntradaBienvenida(){
+  if(bienvenidaAutoEntradaTimer){ clearTimeout(bienvenidaAutoEntradaTimer); bienvenidaAutoEntradaTimer = null; }
+}
 let avisoErrorFirebaseMostrado = false;
 function avisarErrorFirebase(e){
   if(avisoErrorFirebaseMostrado) return; // solo una vez por sesión, para no saturar de alertas
@@ -5136,7 +5140,16 @@ function actualizarTitulos(){
 function landingProfileLabel(p){
   return p.nombre || (LANG==='en' ? '(No name yet)' : '(Sin nombre aún)');
 }
+// Entra al perfil p, igual que al tocar su tarjeta en la pantalla de bienvenida.
+// Se reutiliza tanto para el tap manual como para la entrada automática cuando
+// solo hay un perfil.
+async function entrarAPerfilDesdeBienvenida(p){
+  if(PERFIL_ACTIVO !== p.id){ await cambiarPerfilActivo(p.id); }
+  else { await loadYears(); await loadOverrides(); buildFutureRanges(); currentYear = YEARS[0]||anioInicialPorDefecto(); currentTab = "Resumen Anual"; }
+  entrarAlApp();
+}
 function mostrarPantallaBienvenida(){
+  cancelarAutoEntradaBienvenida();
   const hora = new Date().getHours();
   const saludo = LANG==='en'
     ? (hora < 12 ? 'Good morning' : hora < 19 ? 'Good afternoon' : 'Good evening')
@@ -5162,9 +5175,8 @@ function mostrarPantallaBienvenida(){
       <span class="landing-del-btn" title="${LANG==='en'?'Delete this profile':'Borrar este perfil'}" style="padding:6px 10px; color:var(--danger); cursor:pointer; font-size:.95rem;">✕</span>
       <div class="chev">›</div>`;
     card.onclick = async ()=>{
-      if(PERFIL_ACTIVO !== p.id){ await cambiarPerfilActivo(p.id); }
-      else { await loadYears(); await loadOverrides(); buildFutureRanges(); currentYear = YEARS[0]||anioInicialPorDefecto(); currentTab = "Resumen Anual"; }
-      entrarAlApp();
+      cancelarAutoEntradaBienvenida();
+      await entrarAPerfilDesdeBienvenida(p);
     };
     const delBtn = card.querySelector('.landing-del-btn');
     delBtn.addEventListener('click', async (e)=>{
@@ -5193,11 +5205,25 @@ function mostrarPantallaBienvenida(){
   nuevo.className = 'profile-card-new';
   nuevo.innerHTML = `<span>＋</span><span>${LANG==='en' ? 'New property / account' : 'Nueva propiedad / cuenta'}</span>`;
   nuevo.onclick = async ()=>{
+    cancelarAutoEntradaBienvenida();
     await nuevoPerfil();
     currentTab = "Ajustes"; // para que llenes de una vez los datos del perfil nuevo
     entrarAlApp(true);
   };
   list.appendChild(nuevo);
+
+  // Si solo hay un perfil, no tiene sentido obligar a tocarlo cada vez que se abre
+  // la app — se entra solo después de una pausa corta. Si hay más de uno, se deja
+  // la pantalla quieta para que el usuario elija a propósito. Cualquier toque en la
+  // pantalla (ver la demo, borrar, etc.) cancela esta entrada automática.
+  if(PERFILES.length === 1){
+    const unico = PERFILES[0];
+    bienvenidaAutoEntradaTimer = setTimeout(async ()=>{
+      bienvenidaAutoEntradaTimer = null;
+      if(document.getElementById('landingScreen').style.display === 'none') return;
+      await entrarAPerfilDesdeBienvenida(unico);
+    }, 2500);
+  }
 }
 function entrarAlApp(irADatosCliente){
   document.getElementById('landingScreen').style.display = 'none';
@@ -5459,6 +5485,10 @@ async function borrarCuenta(){
   document.getElementById('landingInvitadoBtn').addEventListener('click', async ()=>{
     await iniciarModoInvitado();
   });
+  // Cualquier toque dentro de la pantalla de bienvenida cancela la entrada
+  // automática al único perfil, por si el usuario quería hacer otra cosa
+  // (borrar el perfil, ver la demo, importar un respaldo, etc.).
+  document.getElementById('landingScreen').addEventListener('click', cancelarAutoEntradaBienvenida);
   document.getElementById('salirInvitadoBtn').addEventListener('click', salirDeModoInvitado);
 
   const authGoogleBtn = document.getElementById('authGoogleBtn');
