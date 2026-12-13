@@ -3065,7 +3065,7 @@ async function renderContent(){
   actualizarBottomNav();
   try{
     if(currentTab==="Ajustes"){ el.innerHTML = await ajustesHTML(); attachAjustesEvents(); return; }
-    if(currentTab==="Resumen Anual"){ el.innerHTML = await resumenHTML(currentYear); attachDiasPendientesEvents(); return; }
+    if(currentTab==="Resumen Anual"){ el.innerHTML = await resumenHTML(currentYear); attachDiasPendientesEvents(); attachPagosCardEvents(); return; }
     if(currentTab==="Facturas"){ el.innerHTML = await facturasHTML(currentYear); attachFacturasEvents(); return; }
     if(currentTab==="Gráficas"){
       if(graficasEstado.year === null){
@@ -3649,20 +3649,11 @@ function attachDiasPendientesEvents(){
 // La misma tarjeta "Pago de Facturas" que se ve en la pestaña Facturas, pero calculada
 // de forma liviana (sin factura real/estimada de cada mes) para poder mostrarla
 // también en Inicio.
-async function buildPagosCardHTML(year){
-  const hoy = todayISO();
-  const [todosC, todosPago] = await Promise.all([
-    Promise.all(MESES.map(mes => computeMonth(year, mes))),
-    Promise.all(MESES.map(mes => loadPago(year, mes)))
-  ]);
-  const pagosPendientes = [];
-  MESES.forEach((mes, mi)=>{
-    const hasta = todosC[mi].rows[todosC[mi].rows.length-1]?.fecha;
-    if(!hasta || hoy <= hasta) return;
-    if(todosPago[mi].pagado) return;
-    const limitePago = fechaLimitePago(hasta);
-    pagosPendientes.push({mes, limitePago, vencido: hoy > limitePago});
-  });
+// Arma el HTML de la ficha "Pago de Facturas" a partir de una lista ya calculada de
+// meses pendientes ({mes, limitePago, vencido, tieneFactura}). La usan tanto Inicio
+// como Facturas, para que subir factura/confirmar pago se vea y funcione igual en
+// los dos lugares.
+function pagosCardMarkup(year, pagosPendientes){
   const hayVencidos = pagosPendientes.some(p => p.vencido);
   return `
   <div class="card" id="pagosCard">
@@ -3672,20 +3663,43 @@ async function buildPagosCardHTML(year){
     ` : `
     <div class="note" style="margin-bottom:6px; ${hayVencidos ? "color:var(--danger);" : ""}">${hayVencidos ? "⚠️ Tienes pago(s) vencido(s):" : "⏳ Tienes pago(s) pendiente(s) por confirmar:"}</div>
     ${pagosPendientes.map(p => `
-    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 0; border-bottom:1px dashed var(--border);">
-      <div>
-        <div style="font-size:.85rem; font-weight:700;">${mesLabel(p.mes)}</div>
-        <div style="font-size:.72rem; color:var(--sub); margin-top:2px;">Vence ${fmtDate(p.limitePago)}</div>
-      </div>
-      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:flex-end;">
+    <div style="padding:12px 0; border-bottom:1px dashed var(--border);">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px;">
+        <div>
+          <div style="font-size:.85rem; font-weight:700;">${mesLabel(p.mes)}</div>
+          <div style="font-size:.72rem; color:var(--sub); margin-top:2px;">Vence ${fmtDate(p.limitePago)}${p.tieneFactura ? ' · 📎 Factura subida' : ''}</div>
+        </div>
         <span class="badge" style="${p.vencido ? "background:rgba(242,84,91,.12); border-color:rgba(242,84,91,.3); color:var(--danger);" : "background:rgba(255,138,61,.12); border-color:rgba(255,138,61,.3); color:var(--accent);"}">${p.vencido ? "⚠️ Vencido" : "⏳ Pendiente"}</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
+        <button onclick="iniciarSubidaFacturaPendiente(${year}, '${p.mes}')" style="width:auto; padding:5px 10px; font-size:.78rem; background:var(--card2); color:var(--text); border:1px solid var(--border);">📤 ${p.tieneFactura ? 'Reemplazar factura' : 'Subir factura'}</button>
+        <button onclick="marcarPagadoDesdeFacturas(${year}, '${p.mes}')" style="width:auto; padding:5px 10px; font-size:.78rem; background:var(--ok); color:#06241a; border:1px solid var(--ok);">✅ Confirmar pago</button>
         <button onclick="irAMesDesdeResumen(${year}, '${p.mes}')" style="width:auto; padding:5px 10px; font-size:.78rem;">Ir al mes</button>
       </div>
     </div>
     `).join("")}
     `}
+    <input type="file" accept="image/*,application/pdf" id="pagosUploadInput" style="display:none;">
   </div>
   `;
+}
+
+async function buildPagosCardHTML(year){
+  const hoy = todayISO();
+  const [todosC, todosPago, todosFacturaFoto] = await Promise.all([
+    Promise.all(MESES.map(mes => computeMonth(year, mes))),
+    Promise.all(MESES.map(mes => loadPago(year, mes))),
+    Promise.all(MESES.map(mes => loadFacturaFoto(year, mes)))
+  ]);
+  const pagosPendientes = [];
+  MESES.forEach((mes, mi)=>{
+    const hasta = todosC[mi].rows[todosC[mi].rows.length-1]?.fecha;
+    if(!hasta || hoy <= hasta) return;
+    if(todosPago[mi].pagado) return;
+    const limitePago = fechaLimitePago(hasta);
+    pagosPendientes.push({mes, limitePago, vencido: hoy > limitePago, tieneFactura: !!todosFacturaFoto[mi]});
+  });
+  return pagosCardMarkup(year, pagosPendientes);
 }
 
 // Resumen Anual (Inicio) — pantalla liviana, sin el detalle de facturación: eso vive
@@ -3805,23 +3819,23 @@ async function facturasHTML(year){
     if(realParaComparar!==null || simSiempre){
       comparacion.push({mes, real: realParaComparar, estimado: simSiempre ? simSiempre.totalFactura : null});
     }
-    // Pago y factura subida ya no dependen de si el mes tiene factura real: así
-    // puedes subir la factura o confirmar el pago directamente desde esta lista,
-    // incluso para el mes en curso (estimado), sin tener que ir al Resumen/Pago
-    // de Facturas de arriba para hacer lo mismo.
-    const pagoInfoMes = todosPago[mi];
-    const vencidoMes = !!hasta && !pagoInfoMes.pagado && todayISO() > fechaLimitePago(hasta);
-    const estadoPagoMes = pagoInfoMes.pagado ? {texto:'Pagado', icon:'✅', color:'var(--ok)'} : vencidoMes ? {texto:'Vencido', icon:'⚠️', color:'var(--danger)'} : {texto:'Pendiente', icon:'⏳', color:'var(--accent)'};
-    const pagoBtnMes = pagoInfoMes.pagado
-      ? `<button class="pdfbtn" onclick="marcarNoPagadoDesdeFacturas(${year}, '${mes}')" title="${LANG==='en'?'Undo (mark as not paid)':'Deshacer (marcar como no pagado)'}" style="color:var(--sub);">↩️</button>`
-      : `<button class="pdfbtn" onclick="marcarPagadoDesdeFacturas(${year}, '${mes}')" title="${LANG==='en'?'Confirm payment':'Confirmar pago'}" style="color:var(--ok); border-color:var(--ok);">✅</button>`;
-    const pagoCelda = `<span style="color:${estadoPagoMes.color};">${estadoPagoMes.texto} ${estadoPagoMes.icon}</span>${pagoBtnMes}`;
-    const facturaFotoMes = todosFacturaFoto[mi];
-    const verFacturaBtnMes = facturaFotoMes
-      ? `<button class="pdfbtn" onclick="verFacturaSubidaDesdeResumen(${year}, '${mes}')" title="${LANG==='en'?'View uploaded invoice':'Ver factura subida'}" style="color:var(--accent);">📄</button>`
-      : (realParaComparar !== null ? `<button class="pdfbtn" onclick="generarReportePDFParaMes(${year}, '${mes}')" title="${LANG==='en'?'No invoice uploaded — show computed report':'Sin factura subida — ver reporte calculado'}" style="color:var(--sub);">📄</button>` : "");
-    const subirFacturaBtnMes = `<button class="pdfbtn" onclick="iniciarSubidaFacturaPendiente(${year}, '${mes}')" title="${facturaFotoMes ? (LANG==='en'?'Replace invoice':'Reemplazar factura') : (LANG==='en'?'Upload invoice':'Subir factura')}" style="color:var(--sub);">📤</button>`;
-    const descargaCelda = verFacturaBtnMes + subirFacturaBtnMes;
+    // El pago y la descarga solo se muestran para meses con factura real (histórica o
+    // manual) — subir la factura y confirmar el pago se hacen desde la ficha "Pago de
+    // Facturas" en Inicio, una vez que ya pasó la fecha de corte de ese mes.
+    let pagoCelda = "", descargaCelda = "";
+    if(realParaComparar !== null){
+      const pagoInfoMes = todosPago[mi];
+      const vencidoMes = !!hasta && !pagoInfoMes.pagado && todayISO() > fechaLimitePago(hasta);
+      const estadoPagoMes = pagoInfoMes.pagado ? {texto:'Pagado', icon:'✅', color:'var(--ok)'} : vencidoMes ? {texto:'Vencido', icon:'⚠️', color:'var(--danger)'} : {texto:'Pendiente', icon:'⏳', color:'var(--accent)'};
+      const pagoBtnMes = pagoInfoMes.pagado
+        ? `<button class="pdfbtn" onclick="marcarNoPagadoDesdeFacturas(${year}, '${mes}')" title="${LANG==='en'?'Undo (mark as not paid)':'Deshacer (marcar como no pagado)'}" style="color:var(--sub);">↩️</button>`
+        : `<button class="pdfbtn" onclick="marcarPagadoDesdeFacturas(${year}, '${mes}')" title="${LANG==='en'?'Confirm payment':'Confirmar pago'}" style="color:var(--ok); border-color:var(--ok);">✅</button>`;
+      pagoCelda = `<span style="color:${estadoPagoMes.color};">${estadoPagoMes.texto} ${estadoPagoMes.icon}</span>${pagoBtnMes}`;
+      const facturaFotoMes = todosFacturaFoto[mi];
+      descargaCelda = facturaFotoMes
+        ? `<button class="pdfbtn" onclick="verFacturaSubidaDesdeResumen(${year}, '${mes}')" title="${LANG==='en'?'View uploaded invoice':'Ver factura subida'}" style="color:var(--accent);">📄</button>`
+        : `<button class="pdfbtn" onclick="generarReportePDFParaMes(${year}, '${mes}')" title="${LANG==='en'?'No invoice uploaded — show computed report':'Sin factura subida — ver reporte calculado'}" style="color:var(--sub);">📄</button>`;
+    }
     const lectIniTxt = lectIni!==undefined&&lectIni!==null ? lectIni.toFixed(2) : "-";
     const lectFinTxt = lectFin!==undefined&&lectFin!==null ? lectFin.toFixed(2) : "-";
     const ocultoPorFiltro = historialMesFiltro !== 'todos' && historialMesFiltro !== mes;
@@ -3839,34 +3853,7 @@ async function facturasHTML(year){
       </div>
     </div>`;
   }
-  const hayVencidos = pagosPendientes.some(p => p.vencido);
-  const pagosCardHTML = `
-  <div class="card" id="pagosCard">
-    <h2>💰 Pago de Facturas — ${year}</h2>
-    ${pagosPendientes.length === 0 ? `
-    <div class="note">✅ Estás al día — no hay ningún mes con el periodo terminado y sin marcar como pagado.</div>
-    ` : `
-    <div class="note" style="margin-bottom:6px; ${hayVencidos ? "color:var(--danger);" : ""}">${hayVencidos ? "⚠️ Tienes pago(s) vencido(s):" : "⏳ Tienes pago(s) pendiente(s) por confirmar:"}</div>
-    ${pagosPendientes.map(p => `
-    <div style="padding:12px 0; border-bottom:1px dashed var(--border);">
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px;">
-        <div>
-          <div style="font-size:.85rem; font-weight:700;">${mesLabel(p.mes)}</div>
-          <div style="font-size:.72rem; color:var(--sub); margin-top:2px;">Vence ${fmtDate(p.limitePago)}${p.tieneFactura ? ' · 📎 Factura subida' : ''}</div>
-        </div>
-        <span class="badge" style="${p.vencido ? "background:rgba(242,84,91,.12); border-color:rgba(242,84,91,.3); color:var(--danger);" : "background:rgba(255,138,61,.12); border-color:rgba(255,138,61,.3); color:var(--accent);"}">${p.vencido ? "⚠️ Vencido" : "⏳ Pendiente"}</span>
-      </div>
-      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
-        <button onclick="iniciarSubidaFacturaPendiente(${year}, '${p.mes}')" style="width:auto; padding:5px 10px; font-size:.78rem; background:var(--card2); color:var(--text); border:1px solid var(--border);">📤 ${p.tieneFactura ? 'Reemplazar factura' : 'Subir factura'}</button>
-        <button onclick="marcarPagadoDesdeFacturas(${year}, '${p.mes}')" style="width:auto; padding:5px 10px; font-size:.78rem; background:var(--ok); color:#06241a; border:1px solid var(--ok);">✅ Confirmar pago</button>
-        <button onclick="irAMesDesdeResumen(${year}, '${p.mes}')" style="width:auto; padding:5px 10px; font-size:.78rem;">Ir al mes</button>
-      </div>
-    </div>
-    `).join("")}
-    `}
-    <input type="file" accept="image/*,application/pdf" id="pagosUploadInput" style="display:none;">
-  </div>
-  `;
+  const pagosCardHTML = pagosCardMarkup(year, pagosPendientes);
   const heroAnualHTML = `
   <div class="card" style="background:linear-gradient(150deg, var(--card2) 0%, var(--card) 70%); position:relative; overflow:hidden;">
     <div style="position:absolute; top:-50px; right:-30px; width:170px; height:170px; border-radius:50%; background:radial-gradient(circle, rgba(255,138,61,.2), transparent 70%); pointer-events:none;"></div>
@@ -4150,6 +4137,12 @@ function attachFacturasEvents(){
     });
   }
   actualizarHistorialPdfBtn();
+  attachPagosCardEvents();
+}
+
+// Conecta el input de archivo oculto de la ficha "Pago de Facturas" — la usan tanto
+// Inicio como Facturas, así que se conecta desde las dos pantallas.
+function attachPagosCardEvents(){
   const pagosUploadInput = document.getElementById('pagosUploadInput');
   if(pagosUploadInput){
     pagosUploadInput.addEventListener('change', async ()=>{
