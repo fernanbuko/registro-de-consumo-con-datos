@@ -3740,7 +3740,9 @@ async function facturasHTML(year){
     const pagoInfoMes = todosPago[mi];
     const vencidoMes = !!hasta && !pagoInfoMes.pagado && todayISO() > fechaLimitePago(hasta);
     const estadoPagoMes = pagoInfoMes.pagado ? {texto:'Pagado', icon:'✅', color:'var(--ok)'} : vencidoMes ? {texto:'Vencido', icon:'⚠️', color:'var(--danger)'} : {texto:'Pendiente', icon:'⏳', color:'var(--accent)'};
-    const pagoBtnMes = pagoInfoMes.pagado ? "" : `<button class="pdfbtn" onclick="marcarPagadoDesdeFacturas(${year}, '${mes}')" title="${LANG==='en'?'Confirm payment':'Confirmar pago'}" style="color:var(--ok); border-color:var(--ok);">✅</button>`;
+    const pagoBtnMes = pagoInfoMes.pagado
+      ? `<button class="pdfbtn" onclick="marcarNoPagadoDesdeFacturas(${year}, '${mes}')" title="${LANG==='en'?'Undo (mark as not paid)':'Deshacer (marcar como no pagado)'}" style="color:var(--sub);">↩️</button>`
+      : `<button class="pdfbtn" onclick="marcarPagadoDesdeFacturas(${year}, '${mes}')" title="${LANG==='en'?'Confirm payment':'Confirmar pago'}" style="color:var(--ok); border-color:var(--ok);">✅</button>`;
     const pagoCelda = `<span style="color:${estadoPagoMes.color};">${estadoPagoMes.texto} ${estadoPagoMes.icon}</span>${pagoBtnMes}`;
     const facturaFotoMes = todosFacturaFoto[mi];
     const verFacturaBtnMes = facturaFotoMes
@@ -4089,6 +4091,10 @@ function iniciarSubidaFacturaPendiente(year, mes){
 }
 async function marcarPagadoDesdeFacturas(year, mes){
   await savePago(year, mes, {pagado:true, fecha: todayISO()});
+  renderContent();
+}
+async function marcarNoPagadoDesdeFacturas(year, mes){
+  await savePago(year, mes, {pagado:false, fecha:null});
   renderContent();
 }
 
