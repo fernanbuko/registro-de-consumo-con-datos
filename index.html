@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Registro de Consumo Eléctrico</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png">
@@ -32,8 +32,15 @@
     --shadow-md:0 16px 32px -20px rgba(20,30,45,.16), 0 2px 6px rgba(20,30,45,.05);
   }
   *{box-sizing:border-box;}
-  body{margin:0; font-family:var(--font-body); background:var(--bg); color:var(--text); padding:14px 14px 40px; -webkit-font-smoothing:antialiased;}
+  body{margin:0; font-family:var(--font-body); background:var(--bg); color:var(--text); padding:calc(14px + env(safe-area-inset-top)) 14px 40px; -webkit-font-smoothing:antialiased;}
   .wrap{max-width:820px; margin:0 auto;}
+  #pullRefreshIndicator{display:flex; justify-content:center; align-items:center; height:0; overflow:hidden; transition:height .15s ease;}
+  #pullRefreshSpinner{width:22px; height:22px; border:3px solid var(--border); border-top-color:var(--accent); border-radius:50%;}
+  @keyframes tabSlideInLeft{ from{ transform:translateX(-22px); opacity:0; } to{ transform:translateX(0); opacity:1; } }
+  @keyframes tabSlideInRight{ from{ transform:translateX(22px); opacity:0; } to{ transform:translateX(0); opacity:1; } }
+  #content.tab-anim-left{ animation:tabSlideInLeft .22s ease-out; }
+  #content.tab-anim-right{ animation:tabSlideInRight .22s ease-out; }
+  @media (prefers-reduced-motion: reduce){ #content.tab-anim-left, #content.tab-anim-right{ animation:none; } }
   #mainWrap{padding-bottom:78px;}
   .bottom-nav{
     position:fixed; left:0; right:0; bottom:0; z-index:90; max-width:820px; margin:0 auto;
@@ -136,7 +143,7 @@
 
   /* --- Ajustes para celular --- */
   @media (max-width:480px){
-    body{padding:10px 10px 32px; font-size:.95rem;}
+    body{padding:calc(10px + env(safe-area-inset-top)) 10px 32px; font-size:.95rem;}
     h1{font-size:1.08rem;}
     .sub{font-size:.72rem;}
     .card{padding:12px; border-radius:12px; margin-bottom:10px;}
@@ -354,6 +361,7 @@
   </div>
 </div>
 <div class="wrap" id="mainWrap" style="display:none;">
+  <div id="pullRefreshIndicator"><div id="pullRefreshSpinner"></div></div>
   <div id="invitadoBanner" style="display:none; background:rgba(124,176,255,.12); border:1px solid var(--accent); border-radius:8px; padding:10px 14px; margin-bottom:14px; font-size:.82rem; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
     <span>👀 <b>Modo invitado</b> — estos son datos de ejemplo, nada se guarda de verdad.</span>
     <button id="salirInvitadoBtn" style="width:auto; padding:5px 10px; font-size:.78rem; background:var(--card2); color:var(--text); border:1px solid var(--border);">Salir de la demo</button>
@@ -2717,6 +2725,9 @@ const BOTTOM_NAV_ORDEN = ['inicio','registrar','graficas','facturas','perfil'];
 const SWIPE_EDGE_EXCLUSION_PX = 70;
 const SWIPE_MIN_DELTA = 60;
 let swipeStartX = null, swipeStartY = null, swipeZonaValida = false;
+// Dirección del último cambio de pestaña por swipe, para animar la entrada del
+// contenido nuevo (renderContent() la lee una sola vez y la limpia).
+let ultimaDireccionSwipeTab = null;
 function bottomNavKeyActual(){
   if(currentTab === 'Resumen Anual') return 'inicio';
   if(currentTab === 'Ajustes') return 'perfil';
@@ -2755,8 +2766,61 @@ document.addEventListener('touchend', (e)=>{
   if(idx === -1) return;
   const nextIdx = idx + (deltaX < 0 ? 1 : -1);
   if(nextIdx < 0 || nextIdx >= BOTTOM_NAV_ORDEN.length) return;
+  // deltaX < 0 = deslizó hacia la izquierda (dedo va a la izquierda) → el contenido
+  // nuevo entra desde la derecha, y viceversa.
+  ultimaDireccionSwipeTab = deltaX < 0 ? 'right' : 'left';
   manejarBottomNav(BOTTOM_NAV_ORDEN[nextIdx]);
 }, {passive:true});
+
+// Pull-to-refresh (como en Instagram): deslizar hacia abajo estando arriba del todo
+// de la pantalla refresca la pestaña actual, con un spinner que crece mientras se
+// jala y gira mientras recarga.
+(function(){
+  let pullStartY = null, jalando = false, pullDist = 0, pullActivo = false;
+  const PULL_DISPARO = 60;
+  const PULL_MAX = 90;
+  function elementos(){
+    return { ind: document.getElementById('pullRefreshIndicator'), spin: document.getElementById('pullRefreshSpinner') };
+  }
+  document.addEventListener('touchstart', (e)=>{
+    const mainWrap = document.getElementById('mainWrap');
+    if(!mainWrap || mainWrap.style.display === 'none' || hayModalAbierto() || e.touches.length !== 1 || window.scrollY > 0){
+      pullStartY = null; jalando = false; return;
+    }
+    pullStartY = e.touches[0].clientY;
+    jalando = true; pullActivo = false; pullDist = 0;
+  }, {passive:true});
+  document.addEventListener('touchmove', (e)=>{
+    if(!jalando || pullStartY === null) return;
+    if(window.scrollY > 0){ pullStartY = null; jalando = false; return; }
+    const dy = e.touches[0].clientY - pullStartY;
+    if(dy <= 0) return;
+    pullActivo = true;
+    pullDist = Math.min(dy * 0.5, PULL_MAX);
+    const {ind, spin} = elementos();
+    if(ind) ind.style.height = pullDist + 'px';
+    if(spin) spin.style.transform = `rotate(${pullDist * 3}deg)`;
+  }, {passive:true});
+  document.addEventListener('touchend', ()=>{
+    if(!jalando) return;
+    jalando = false;
+    const {ind, spin} = elementos();
+    if(pullActivo && pullDist >= PULL_DISPARO){
+      if(ind) ind.style.height = '46px';
+      if(spin){ spin.style.transform = ''; spin.style.animation = 'girar .6s linear infinite'; }
+      Promise.resolve(renderContent()).finally(()=>{
+        setTimeout(()=>{
+          if(ind) ind.style.height = '0px';
+          if(spin){ spin.style.animation = ''; }
+        }, 300);
+      });
+    } else if(ind){
+      ind.style.height = '0px';
+      if(spin) spin.style.transform = '';
+    }
+    pullStartY = null; pullDist = 0;
+  }, {passive:true});
+})();
 
 function renderYearTabs(){
   const y = document.getElementById('yearTabs');
@@ -3072,6 +3136,14 @@ function renderDrawer(){
 async function renderContent(){
   const el = document.getElementById('content');
   actualizarBottomNav();
+  const direccionAnim = ultimaDireccionSwipeTab;
+  ultimaDireccionSwipeTab = null;
+  const aplicarAnimacion = ()=>{
+    if(!direccionAnim || !el) return;
+    el.classList.remove('tab-anim-left', 'tab-anim-right');
+    void el.offsetWidth; // fuerza el reflow para que la animación se reinicie
+    el.classList.add('tab-anim-' + direccionAnim);
+  };
   try{
     if(currentTab==="Ajustes"){ el.innerHTML = await ajustesHTML(); attachAjustesEvents(); return; }
     if(currentTab==="Resumen Anual"){ el.innerHTML = await resumenHTML(currentYear); attachDiasPendientesEvents(); attachPagosCardEvents(); return; }
@@ -3093,6 +3165,8 @@ async function renderContent(){
     if(el && !el.innerHTML){
       el.innerHTML = `<div class="card"><div class="note" style="color:var(--danger);">Ocurrió un error mostrando esta sección. Si estás en una app como WhatsApp, prueba abrir el archivo con Safari (o desde el link de Claude). Detalle: ${(err && err.message) ? err.message : err}</div></div>`;
     }
+  } finally {
+    aplicarAnimacion();
   }
 }
 
