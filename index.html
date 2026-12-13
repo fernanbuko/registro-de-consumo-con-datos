@@ -3550,45 +3550,55 @@ function attachDiasPendientesEvents(){
   });
 }
 
-// Revisa, en TODOS los años/meses (no solo el año actual), cuántos meses ya
-// terminaron su periodo y siguen sin marcarse como pagados — versión liviana (sin
-// calcular factura real/estimada) solo para el aviso rápido en Inicio. El detalle
-// completo, mes por mes, vive en la pestaña Facturas.
-async function pagosPendientesResumen(){
+// La misma tarjeta "Pago de Facturas" que se ve en la pestaña Facturas, pero calculada
+// de forma liviana (sin factura real/estimada de cada mes) para poder mostrarla
+// también en Inicio.
+async function buildPagosCardHTML(year){
   const hoy = todayISO();
-  const combos = [];
-  YEARS.forEach(year => MESES.forEach(mes => combos.push({year, mes})));
   const [todosC, todosPago] = await Promise.all([
-    Promise.all(combos.map(({year, mes}) => computeMonth(year, mes))),
-    Promise.all(combos.map(({year, mes}) => loadPago(year, mes)))
+    Promise.all(MESES.map(mes => computeMonth(year, mes))),
+    Promise.all(MESES.map(mes => loadPago(year, mes)))
   ]);
-  let total = 0, vencidos = 0;
-  combos.forEach((combo, i)=>{
-    const hasta = todosC[i].rows[todosC[i].rows.length-1]?.fecha;
+  const pagosPendientes = [];
+  MESES.forEach((mes, mi)=>{
+    const hasta = todosC[mi].rows[todosC[mi].rows.length-1]?.fecha;
     if(!hasta || hoy <= hasta) return;
-    if(todosPago[i].pagado) return;
-    total++;
-    if(hoy > fechaLimitePago(hasta)) vencidos++;
+    if(todosPago[mi].pagado) return;
+    const limitePago = fechaLimitePago(hasta);
+    pagosPendientes.push({mes, limitePago, vencido: hoy > limitePago});
   });
-  return {total, vencidos};
+  const hayVencidos = pagosPendientes.some(p => p.vencido);
+  return `
+  <div class="card" id="pagosCard">
+    <h2>💰 Pago de Facturas — ${year}</h2>
+    ${pagosPendientes.length === 0 ? `
+    <div class="note">✅ Estás al día — no hay ningún mes con el periodo terminado y sin marcar como pagado.</div>
+    ` : `
+    <div class="note" style="margin-bottom:6px; ${hayVencidos ? "color:var(--danger);" : ""}">${hayVencidos ? "⚠️ Tienes pago(s) vencido(s):" : "⏳ Tienes pago(s) pendiente(s) por confirmar:"}</div>
+    ${pagosPendientes.map(p => `
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 0; border-bottom:1px dashed var(--border);">
+      <div>
+        <div style="font-size:.85rem; font-weight:700;">${mesLabel(p.mes)}</div>
+        <div style="font-size:.72rem; color:var(--sub); margin-top:2px;">Vence ${fmtDate(p.limitePago)}</div>
+      </div>
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:flex-end;">
+        <span class="badge" style="${p.vencido ? "background:rgba(242,84,91,.12); border-color:rgba(242,84,91,.3); color:var(--danger);" : "background:rgba(255,138,61,.12); border-color:rgba(255,138,61,.3); color:var(--accent);"}">${p.vencido ? "⚠️ Vencido" : "⏳ Pendiente"}</span>
+        <button onclick="irAMesDesdeResumen(${year}, '${p.mes}')" style="width:auto; padding:5px 10px; font-size:.78rem;">Ir al mes</button>
+      </div>
+    </div>
+    `).join("")}
+    `}
+  </div>
+  `;
 }
 
 // Resumen Anual (Inicio) — pantalla liviana, sin el detalle de facturación: eso vive
-// en la pestaña Facturas. Solo la ficha del cliente, un aviso rápido si falta pagar
-// alguna factura, y el recordatorio de días pendientes.
+// en la pestaña Facturas. Solo la ficha del cliente, el estado de pago de facturas, y
+// el recordatorio de días pendientes.
 async function resumenHTML(year){
   await repararEncadenamientoFuturo();
   const diasPendientesHTML = await buildDiasPendientesCard();
-  const pagos = await pagosPendientesResumen();
-  const avisoPagoHTML = pagos.total > 0 ? `
-  <div class="card" style="border-color:${pagos.vencidos>0?'var(--danger)':'var(--accent)'};">
-    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
-      <div style="${pagos.vencidos>0?'color:var(--danger);':''}">${pagos.vencidos>0
-        ? `⚠️ Tienes ${pagos.vencidos} factura${pagos.vencidos>1?'s':''} vencida${pagos.vencidos>1?'s':''} por pagar`
-        : `⏳ Tienes ${pagos.total} factura${pagos.total>1?'s':''} pendiente${pagos.total>1?'s':''} de pago`}</div>
-      <button onclick="navegarA('Facturas')" style="width:auto; padding:6px 12px; font-size:.78rem;">Ver</button>
-    </div>
-  </div>` : "";
+  const pagosCardHTML = await buildPagosCardHTML(year);
   return `
   <div class="card">
     <h2>${LANG==='en'?'Client Info':'Ficha del Cliente'}</h2>
@@ -3599,7 +3609,7 @@ async function resumenHTML(year){
     <div class="kv"><span>${LANG==='en'?'Meter No.':'Medidor No.'}</span><span class="v">${CLIENTE.medidor||"-"}</span></div>
     ${PERFILES.length > 1 ? `<div class="note" style="margin-top:8px;">${LANG==='en'?'Edit or switch profiles in Settings.':'Edita o cambia de perfil desde Ajustes.'}</div>` : ""}
   </div>
-  ${avisoPagoHTML}
+  ${pagosCardHTML}
   ${diasPendientesHTML}
   `;
 }
