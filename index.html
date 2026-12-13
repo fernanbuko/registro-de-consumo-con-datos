@@ -418,6 +418,15 @@
   try{
     firebase.initializeApp(firebaseConfig);
     FIREBASE_OK = true;
+    // Persistencia offline: guarda una copia de los datos de Firestore en el propio
+    // dispositivo, para poder seguir viendo y guardando datos sin internet. Lo que se
+    // guarde mientras no hay conexión queda en cola y se sube solo en cuanto vuelva.
+    firebase.firestore().enablePersistence({synchronizeTabs: true}).catch((e)=>{
+      // 'failed-precondition' (ya hay otra pestaña abierta en el navegador sin esta
+      // opción) o 'unimplemented' (el navegador no lo soporta): en ambos casos la app
+      // sigue funcionando normal, solo que sin esta ventaja offline.
+      console.warn('No se pudo activar la persistencia offline de Firestore:', e && e.code);
+    });
   }catch(e){ console.error('No se pudo inicializar Firebase:', e); }
 </script>
 
