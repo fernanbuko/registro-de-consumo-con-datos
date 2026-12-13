@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "183118051451",
+    "project_id": "registro-consumo-electrico",
+    "storage_bucket": "registro-consumo-electrico.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:183118051451:android:27751d40e845598b380ade",
+        "android_client_info": {
+          "package_name": "com.fernanbuko.registroconsumo"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "183118051451-7pn2mbeotv02lqpcr9m3splnd24fpp2o.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.fernanbuko.registroconsumo",
+            "certificate_hash": "0ee07c7d230d3239eb021dabd7dbead246ddb126"
+          }
+        },
+        {
+          "client_id": "183118051451-tlkot6n0njtpsa62hsonh8lop6evofff.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBjphbZCtzjrt31JlTfo6ND0EHAHplIA4I"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "183118051451-tlkot6n0njtpsa62hsonh8lop6evofff.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

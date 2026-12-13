@@ -5541,13 +5541,26 @@ async function borrarCuenta(){
     if(!FIREBASE_OK){ mostrarErrorAuth('No se pudo conectar con el servicio de cuentas. Revisa tu conexión.'); return; }
     authGoogleBtn.disabled = true;
     try{
-      const provider = new firebase.auth.GoogleAuthProvider();
-      await firebase.auth().signInWithPopup(provider);
+      // Dentro del APK (Capacitor) no se puede usar el popup del navegador: la vista
+      // nativa no conserva el estado necesario y falla con "missing initial state".
+      // Ahí usamos el inicio de sesión nativo de Google y luego entramos a Firebase
+      // con el token que nos devuelve.
+      if(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()){
+        const { FirebaseAuthentication } = window.Capacitor.Plugins;
+        const resultado = await FirebaseAuthentication.signInWithGoogle();
+        const idToken = resultado && resultado.credential && resultado.credential.idToken;
+        if(!idToken) throw new Error('No se recibió el token de Google.');
+        const credencial = firebase.auth.GoogleAuthProvider.credential(idToken);
+        await firebase.auth().signInWithCredential(credencial);
+      } else {
+        const provider = new firebase.auth.GoogleAuthProvider();
+        await firebase.auth().signInWithPopup(provider);
+      }
       // Funciona para iniciar sesión Y para registrarse a la vez — si es la primera
       // vez que esa cuenta de Google entra, Firebase la crea automáticamente.
       // El listener de onAuthStateChanged se encarga de continuar desde aquí.
     }catch(e){
-      if(e && (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request')) return; // cerró la ventana a propósito
+      if(e && (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request' || e.code === 'canceled' || e.message === 'canceled')) return; // cerró la ventana a propósito
       mostrarErrorAuth(traducirErrorFirebase(e));
     }finally{
       authGoogleBtn.disabled = false;

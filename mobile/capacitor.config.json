@@ -2,5 +2,11 @@
   "appId": "com.fernanbuko.registroconsumo",
   "appName": "Registro de Consumo Eléctrico",
   "webDir": "www",
-  "backgroundColor": "#0b0f14"
+  "backgroundColor": "#0b0f14",
+  "plugins": {
+    "FirebaseAuthentication": {
+      "providers": ["google.com"],
+      "skipNativeAuth": true
+    }
+  }
 }
