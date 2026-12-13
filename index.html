@@ -2688,15 +2688,16 @@ function actualizarBottomNav(){
   });
 }
 
-// Navegación por gestos: deslizar desde el borde izquierdo o derecho de la pantalla
-// cambia de pestaña, en el mismo orden que la barra inferior (Inicio ⇄ Registrar ⇄
-// Gráficas ⇄ Facturas ⇄ Perfil). Solo se activa si el toque EMPIEZA muy cerca del
-// borde, para no chocar con cosas que ya se deslizan horizontalmente adentro de la
-// app (flechas de mes, chips, selects, etc).
+// Navegación por gestos: deslizar hacia la izquierda o derecha cambia de pestaña,
+// en el mismo orden que la barra inferior (Inicio ⇄ Registrar ⇄ Gráficas ⇄
+// Facturas ⇄ Perfil). El toque tiene que EMPEZAR en la zona central de la
+// pantalla (lejos de ambos bordes): cerca del borde se confundía con el gesto del
+// sistema para "atrás" (sobre todo en Android), y así tampoco choca con cosas que
+// ya se deslizan horizontalmente adentro de la app (flechas de mes, chips, selects).
 const BOTTOM_NAV_ORDEN = ['inicio','registrar','graficas','facturas','perfil'];
-const SWIPE_EDGE_PX = 28;
+const SWIPE_EDGE_EXCLUSION_PX = 70;
 const SWIPE_MIN_DELTA = 60;
-let swipeStartX = null, swipeStartY = null, swipeDesdeBorde = false;
+let swipeStartX = null, swipeStartY = null, swipeZonaValida = false;
 function bottomNavKeyActual(){
   if(currentTab === 'Resumen Anual') return 'inicio';
   if(currentTab === 'Ajustes') return 'perfil';
@@ -2720,10 +2721,10 @@ document.addEventListener('touchstart', (e)=>{
   const t = e.touches[0];
   swipeStartX = t.clientX;
   swipeStartY = t.clientY;
-  swipeDesdeBorde = swipeStartX <= SWIPE_EDGE_PX || swipeStartX >= window.innerWidth - SWIPE_EDGE_PX;
+  swipeZonaValida = swipeStartX > SWIPE_EDGE_EXCLUSION_PX && swipeStartX < window.innerWidth - SWIPE_EDGE_EXCLUSION_PX;
 }, {passive:true});
 document.addEventListener('touchend', (e)=>{
-  if(swipeStartX === null || !swipeDesdeBorde) return;
+  if(swipeStartX === null || !swipeZonaValida) return;
   const t = e.changedTouches[0];
   const deltaX = t.clientX - swipeStartX;
   const deltaY = t.clientY - swipeStartY;
