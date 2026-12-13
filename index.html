@@ -3851,7 +3851,7 @@ async function graficasStatsAnioHTML(year, unidad){
 
 async function graficasHTML(){
   const {granularidad, unidad, year, mes} = graficasEstado;
-  const granHTML = graficasSegmentoHTML([['semana','Semana'],['mes','Mes'],['año','Año']], 'graf-gran', granularidad);
+  const granHTML = graficasSegmentoHTML([['dia','Día'],['semana','Semana'],['mes','Mes'],['año','Año']], 'graf-gran', granularidad);
   const unidadHTML = graficasSegmentoHTML([['kwh','Consumo (kWh)'],['dolares','Dólares ($)']], 'graf-unidad', unidad);
 
   let periodoHTML = '';
@@ -3875,7 +3875,7 @@ async function graficasHTML(){
     ${unidadHTML}
     <div style="margin-top:14px;">${statsHTML}</div>
     <div style="position:relative; height:220px; margin-top:14px;"><canvas id="graficasMainChart"></canvas></div>
-    ${granularidad==='semana' ? `<div class="note" style="margin-top:8px;">* El valor en dólares por semana es aproximado (usa la tarifa promedio del mes), porque CNEL no factura por semana.</div>` : ''}
+    ${(granularidad==='semana'||granularidad==='dia') ? `<div class="note" style="margin-top:8px;">* El valor en dólares por ${granularidad==='dia'?'día':'semana'} es aproximado (usa la tarifa promedio del mes), porque CNEL no factura por ${granularidad==='dia'?'día':'semana'}.</div>` : ''}
   </div>
   `;
 }
@@ -3887,7 +3887,19 @@ async function dibujarGraficasChart(){
   const {granularidad, unidad, year, mes} = graficasEstado;
   let labels = [], valores = [], indiceDestacado = -1;
   try{
-    if(granularidad === 'mes'){
+    if(granularidad === 'dia'){
+      const d = await datosMesParaGraficas(year, mes);
+      const sim = d.consumoKwh > 0 ? simulador(d.consumoKwh, await loadSubsidioExtra(year, mes), mes) : null;
+      const tarifaProm = sim ? sim.tarifaProm : 0;
+      labels = d.rows.map(r=>{ if(!r.fecha) return ""; const [y2,m2,dd]=r.fecha.split("-"); return DATE_FORMAT==="mdy" ? `${m2}/${dd}` : `${dd}/${m2}`; });
+      valores = d.rows.map(r=>{
+        const kwhDia = r.consumo||0;
+        return unidad==='kwh' ? +kwhDia.toFixed(1) : +(kwhDia*tarifaProm).toFixed(2);
+      });
+      const hoy = todayISO();
+      const idxHoy = d.rows.findIndex(r=>r.fecha===hoy);
+      indiceDestacado = idxHoy>=0 ? idxHoy : (d.rows.length - 1);
+    } else if(granularidad === 'mes'){
       const periodos = await listaPeriodosDisponibles();
       const idx = Math.max(0, periodos.findIndex(p=>p.year===year && p.mes===mes));
       const ventana = periodos.slice(idx, idx+6).reverse();
