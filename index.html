@@ -2619,8 +2619,8 @@ async function manejarBottomNav(key){
       if(inp){ inp.scrollIntoView({behavior:'smooth', block:'center'}); inp.focus(); }
     }, 0);
   } else if(key === 'graficas'){
-    const {year, mes} = await encontrarMesActivo();
-    navegarA(mes, year);
+    const {year} = await encontrarMesActivo();
+    navegarA('Gráficas', year);
   } else if(key === 'facturas'){
     navegarA('Resumen Anual');
     setTimeout(()=>{
@@ -2639,7 +2639,7 @@ function actualizarBottomNav(){
   let key = null;
   if(currentTab === 'Resumen Anual') key = 'inicio';
   else if(currentTab === 'Ajustes') key = 'perfil';
-  else if(MESES.includes(currentTab)) key = 'graficas';
+  else if(currentTab === 'Gráficas') key = 'graficas';
   document.querySelectorAll('.bn-item').forEach(b=>{
     b.classList.toggle('active', b.dataset.bn === key);
   });
@@ -2979,11 +2979,17 @@ async function renderContent(){
   actualizarBottomNav();
   try{
     if(currentTab==="Ajustes"){ el.innerHTML = await ajustesHTML(); attachAjustesEvents(); return; }
-    if(currentTab==="Resumen Anual"){ el.innerHTML = await resumenHTML(currentYear); await resumenChart(currentYear); attachDiasPendientesEvents(); return; }
+    if(currentTab==="Resumen Anual"){ el.innerHTML = await resumenHTML(currentYear); attachDiasPendientesEvents(); return; }
     if(currentTab==="Tarifa Eléctrica"){ el.innerHTML = tarifaHTML(); return; }
+    if(currentTab==="Gráficas"){
+      const {year, mes} = await encontrarMesActivo();
+      el.innerHTML = await graficasHTML(year, mes);
+      await monthChart(year, mes);
+      await resumenChart(year);
+      return;
+    }
     el.innerHTML = await monthHTML(currentYear, currentTab);
     attachMonthEvents(currentYear, currentTab);
-    await monthChart(currentYear, currentTab);
   } catch(err){
     console.error('Error al mostrar el contenido:', err);
     if(el && !el.innerHTML){
@@ -3756,10 +3762,19 @@ async function resumenHTML(year){
     </div>
     <div class="kv totalrow" style="margin-top:10px;"><span>${LANG==='en'?'Total real billed':'Total facturado real'}</span><span class="v">${money(totalReal)}</span></div>
   </div>
+  `;
+}
+
+// Las 3 tarjetas de gráficos (consumo mensual, real vs. estimado, año contra año) ya no
+// viven en Resumen Anual: se movieron a la pestaña "Gráficas" para que las gráficas
+// solo aparezcan ahí.
+function graficasAnualHTML(year){
+  return `
   <div class="card"><h2>Consumo mensual (kWh)</h2><div style="position:relative; height:220px;"><canvas id="resumenChart"></canvas></div></div>
   <div class="card">
     <h2>Real vs. Estimado ($)</h2>
-    ${comparacion.length ? `<div style="position:relative; height:220px;"><canvas id="comparacionChart"></canvas></div><div class="note">Compara, mes a mes, lo que realmente se facturó (o lo que ingresaste manualmente) contra lo que el Simulador habría calculado con la misma cantidad de kWh. Sirve para ver qué tan preciso es el Simulador.</div>` : `<div class="note">Aún no hay suficientes datos para comparar.</div>`}
+    <div style="position:relative; height:220px;"><canvas id="comparacionChart"></canvas></div>
+    <div class="note">Compara, mes a mes, lo que realmente se facturó (o lo que ingresaste manualmente) contra lo que el Simulador habría calculado con la misma cantidad de kWh. Sirve para ver qué tan preciso es el Simulador.</div>
   </div>
   <div class="card">
     <h2>Comparación Año Contra Año (kWh)</h2>
@@ -3767,6 +3782,21 @@ async function resumenHTML(year){
   </div>
   `;
 }
+
+function graficasMesHTML(year, mes){
+  return `
+  <div class="card"><h2>Consumo diario — ${mesLabel(mes)} ${year}</h2><div style="position:relative; height:220px;"><canvas id="monthChart"></canvas></div></div>
+  `;
+}
+
+async function graficasHTML(year, mes){
+  return `
+  <div class="card"><h2>📊 Gráficas</h2><div class="note" style="margin:0;">Consumo del mes activo y comparativas del año ${year}.</div></div>
+  ${graficasMesHTML(year, mes)}
+  ${graficasAnualHTML(year)}
+  `;
+}
+
 async function resumenChart(year){
   destroyChart('resumenChart');
   const labels=[], data=[];
@@ -4469,7 +4499,6 @@ async function monthHTML(year, mes){
     <div class="card"><div id="simCard">${s.simHTML}</div></div>
   </div>
   <div class="card" id="facturaFotoCard">${facturaFotoCardHTML(s.facturaFoto)}</div>
-  <div class="card"><h2>Consumo diario</h2><div style="position:relative; height:220px;"><canvas id="monthChart"></canvas></div></div>
   `;
 }
 
