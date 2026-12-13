@@ -3715,9 +3715,9 @@ async function resumenHTML(year){
     ? 'Here\'s a quick look at your electricity account.'
     : 'Aquí tienes un vistazo rápido de tu cuenta eléctrica.';
   return `
-  <div class="card" style="background:linear-gradient(135deg, var(--accent), var(--accent-deep)); color:#1a1206;">
-    <div style="font-size:1.1rem; font-weight:700;">👋 ${saludo}${nombreCliente ? ', '+nombreCliente : ''}</div>
-    <div style="margin-top:4px; font-size:.88rem; opacity:.9;">${mensajeBienvenida}</div>
+  <div class="card" style="background:linear-gradient(150deg, var(--card2) 0%, var(--card) 70%);">
+    <div style="font-size:1.1rem; font-weight:700; color:var(--text);">👋 ${saludo}${nombreCliente ? ', '+nombreCliente : ''}</div>
+    <div style="margin-top:4px; font-size:.88rem; color:var(--sub);">${mensajeBienvenida}</div>
   </div>
   <div class="card">
     <h2>${LANG==='en'?'Client Info':'Ficha del Cliente'}</h2>
@@ -4060,7 +4060,7 @@ async function dibujarGraficasChart(){
     } else if(granularidad === 'mes'){
       const periodos = await listaPeriodosDisponibles();
       const idx = Math.max(0, periodos.findIndex(p=>p.year===year && p.mes===mes));
-      const ventana = periodos.slice(idx, idx+6).reverse();
+      const ventana = periodos.slice(idx, idx+12).reverse();
       const datos = await Promise.all(ventana.map(p=>datosMesParaGraficas(p.year, p.mes)));
       labels = datos.map(d=>mesLabel(d.mes).slice(0,3));
       valores = datos.map(d=> unidad==='kwh' ? d.consumoKwh : d.dolares);
