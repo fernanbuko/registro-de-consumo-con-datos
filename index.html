@@ -335,6 +335,15 @@
     <button id="landingInvitadoBtn" class="entry-btn-ghost-accent" style="width:100%; margin-top:8px; padding:9px 14px; background:none; border:1px dashed var(--spark); border-radius:10px;">👀 Ver una demo (modo invitado)</button>
   </div>
 </div>
+<div id="bienvenidaUnicaScreen" style="display:none; min-height:100vh; align-items:center; justify-content:center; padding:20px;">
+  <div style="max-width:420px; width:100%;" class="landing-card">
+    <div style="text-align:center;">
+      <div class="landing-bolt">⚡</div>
+      <h1 id="bienvenidaUnicaTitle" class="landing-title"></h1>
+      <div id="bienvenidaUnicaSub" class="landing-sub" style="margin-bottom:0;"></div>
+    </div>
+  </div>
+</div>
 <div class="wrap" id="mainWrap" style="display:none;">
   <div id="invitadoBanner" style="display:none; background:rgba(124,176,255,.12); border:1px solid var(--accent); border-radius:8px; padding:10px 14px; margin-bottom:14px; font-size:.82rem; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
     <span>👀 <b>Modo invitado</b> — estos son datos de ejemplo, nada se guarda de verdad.</span>
@@ -1445,8 +1454,7 @@ function volverAPantallaDeInicio(){
   document.getElementById('mainWrap').style.display = 'none';
   document.getElementById('drawerOverlay').style.display = 'none';
   document.getElementById('drawerPanel').style.display = 'none';
-  document.getElementById('landingScreen').style.display = 'flex';
-  mostrarPantallaBienvenida();
+  mostrarPantallaInicioSegunPerfiles();
   try{ history.pushState({screen:'landing'}, '', '#'); }catch(e){ /* se ignora si no está permitido */ }
 }
 
@@ -5217,7 +5225,7 @@ function mostrarPantallaBienvenida(){
       }
 
       await borrarPerfil(p.id);
-      mostrarPantallaBienvenida();
+      mostrarPantallaInicioSegunPerfiles();
     });
     list.appendChild(card);
   });
@@ -5231,22 +5239,41 @@ function mostrarPantallaBienvenida(){
     entrarAlApp(true);
   };
   list.appendChild(nuevo);
+}
 
-  // Si solo hay un perfil, no tiene sentido obligar a tocarlo cada vez que se abre
-  // la app — se entra solo después de una pausa corta. Si hay más de uno, se deja
-  // la pantalla quieta para que el usuario elija a propósito. Cualquier toque en la
-  // pantalla (ver la demo, borrar, etc.) cancela esta entrada automática.
+// Arma el saludo de la pantalla de bienvenida para un único perfil (sin lista para
+// elegir) y programa la entrada automática a los pocos segundos. Tocar la pantalla
+// en cualquier momento entra de inmediato, sin esperar.
+function mostrarPantallaBienvenidaUnica(p){
+  const saludo = saludoPorHora();
+  const nombre = (p.nombre||"").trim();
+  document.getElementById('bienvenidaUnicaTitle').textContent = `${saludo}${nombre ? ', '+nombre : ''}`;
+  document.getElementById('bienvenidaUnicaSub').textContent = LANG==='en' ? 'Opening your account…' : 'Abriendo tu cuenta…';
+  cancelarAutoEntradaBienvenida();
+  bienvenidaAutoEntradaTimer = setTimeout(async ()=>{
+    bienvenidaAutoEntradaTimer = null;
+    if(document.getElementById('bienvenidaUnicaScreen').style.display === 'none') return;
+    await entrarAPerfilDesdeBienvenida(p);
+  }, 1200);
+}
+
+// Decide qué pantalla de entrada mostrar: con un único perfil, el saludo directo
+// (sin la lista para elegir); con cero o varios perfiles, la pantalla de siempre.
+function mostrarPantallaInicioSegunPerfiles(){
+  cancelarAutoEntradaBienvenida();
   if(PERFILES.length === 1){
-    const unico = PERFILES[0];
-    bienvenidaAutoEntradaTimer = setTimeout(async ()=>{
-      bienvenidaAutoEntradaTimer = null;
-      if(document.getElementById('landingScreen').style.display === 'none') return;
-      await entrarAPerfilDesdeBienvenida(unico);
-    }, 2500);
+    document.getElementById('landingScreen').style.display = 'none';
+    mostrarPantallaBienvenidaUnica(PERFILES[0]);
+    document.getElementById('bienvenidaUnicaScreen').style.display = 'flex';
+  } else {
+    document.getElementById('bienvenidaUnicaScreen').style.display = 'none';
+    mostrarPantallaBienvenida();
+    document.getElementById('landingScreen').style.display = 'flex';
   }
 }
 function entrarAlApp(irADatosCliente){
   document.getElementById('landingScreen').style.display = 'none';
+  document.getElementById('bienvenidaUnicaScreen').style.display = 'none';
   document.getElementById('mainWrap').style.display = 'block';
   document.getElementById('invitadoBanner').style.display = MODO_INVITADO ? 'flex' : 'none';
   actualizarTitulos();
@@ -5301,12 +5328,12 @@ async function continuarDespuesDeAuth(){
   await loadPais();
   await loadLang();
   await loadTheme();
-  mostrarPantallaBienvenida();
   // El rayo con el giro de carga se queda en pantalla hasta este punto — recién ahora
-  // que los perfiles ya están listos para mostrarse, se revela la pantalla de elegir
-  // perfil de una sola vez, sin que se vea vacía ni por un instante.
+  // que los perfiles ya están listos para mostrarse, se revela la pantalla de entrada
+  // (saludo directo si hay un único perfil, o la de elegir si hay varios) de una sola
+  // vez, sin que se vea vacía ni por un instante.
   document.getElementById('loadingScreen').style.display = 'none';
-  document.getElementById('landingScreen').style.display = 'flex';
+  mostrarPantallaInicioSegunPerfiles();
   try{ history.replaceState({screen:'landing'}, '', '#'); }catch(e){ /* se ignora */ }
 }
 
@@ -5509,6 +5536,10 @@ async function borrarCuenta(){
   // automática al único perfil, por si el usuario quería hacer otra cosa
   // (borrar el perfil, ver la demo, importar un respaldo, etc.).
   document.getElementById('landingScreen').addEventListener('click', cancelarAutoEntradaBienvenida);
+  document.getElementById('bienvenidaUnicaScreen').addEventListener('click', async ()=>{
+    cancelarAutoEntradaBienvenida();
+    if(PERFILES.length === 1) await entrarAPerfilDesdeBienvenida(PERFILES[0]);
+  });
   document.getElementById('salirInvitadoBtn').addEventListener('click', salirDeModoInvitado);
 
   const authGoogleBtn = document.getElementById('authGoogleBtn');
@@ -5560,6 +5591,7 @@ async function borrarCuenta(){
       currentTab = (!MODO_INVITADO && estado.tab !== "Ajustes" && !datosClienteCompletos()) ? "Ajustes" : estado.tab;
       currentYear = estado.year;
       document.getElementById('landingScreen').style.display = 'none';
+      document.getElementById('bienvenidaUnicaScreen').style.display = 'none';
       document.getElementById('mainWrap').style.display = 'block';
       renderYearTabs(); renderSpecialTabs(); renderTabs(); renderContent();
     } else {
@@ -5568,8 +5600,7 @@ async function borrarCuenta(){
       document.getElementById('mainWrap').style.display = 'none';
       document.getElementById('drawerOverlay').style.display = 'none';
       document.getElementById('drawerPanel').style.display = 'none';
-      document.getElementById('landingScreen').style.display = 'flex';
-      mostrarPantallaBienvenida();
+      mostrarPantallaInicioSegunPerfiles();
     }
   });
 
