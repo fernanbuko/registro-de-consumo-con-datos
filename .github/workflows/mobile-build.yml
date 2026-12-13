@@ -75,13 +75,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           APK=android/app/build/outputs/apk/debug/RegistroConsumoElectrico.apk
+          VERSION_JSON=www/version.json
           TAG=mobile-debug-latest
           NOTES="APK de prueba (debug, sin firmar para producción) generado automáticamente desde la rama ${{ github.ref_name }}, commit ${{ github.sha }}. [build ${{ github.run_number }}]"
           if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" --clobber --repo "${{ github.repository }}"
+            gh release upload "$TAG" "$APK" "$VERSION_JSON" --clobber --repo "${{ github.repository }}"
             gh release edit "$TAG" --notes "$NOTES" --repo "${{ github.repository }}"
           else
-            gh release create "$TAG" "$APK" \
+            gh release create "$TAG" "$APK" "$VERSION_JSON" \
               --title "Registro de Consumo Eléctrico - APK de prueba (debug)" \
               --notes "$NOTES" \
               --repo "${{ github.repository }}"
