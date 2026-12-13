@@ -4824,17 +4824,19 @@ async function monthHTML(year, mes){
   const heroCardHTML = `<div class="card" id="heroCard" style="background:linear-gradient(150deg, var(--card2) 0%, var(--card) 70%); position:relative; overflow:hidden;">${s.heroHTML}</div>`;
 
   return `
-  <div class="card">
-    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap;">
-      <div style="display:flex; align-items:center; gap:8px;">
-        <button id="prevMesBtn" title="${LANG==='en'?'Previous month':'Mes anterior'}" style="width:auto; padding:4px 10px; font-size:1rem; background:var(--card2); color:var(--text); border:1px solid var(--border);">‹</button>
-        <h2 style="margin:0;">${mesLabel(mes)} ${year} ${hist ? `<span class="badge">Periodo real: ${fmtDate(periodo.desde)} a ${fmtDate(periodo.hasta)}</span>` : `<span class="badge">Periodo estimado: ${fmtDate(periodo.desde)} a ${fmtDate(periodo.hasta)}</span>`}</h2>
-        <button id="nextMesBtn" title="${LANG==='en'?'Next month':'Mes siguiente'}" style="width:auto; padding:4px 10px; font-size:1rem; background:var(--card2); color:var(--text); border:1px solid var(--border);">›</button>
+  <div class="card" style="position:relative;">
+    <div style="position:absolute; top:14px; right:14px;">
+      <button id="masOpcionesMesBtn" title="Más opciones" style="width:auto; padding:5px 10px; font-size:1rem; line-height:1; background:var(--card2); color:var(--sub); border:1px solid var(--border); border-radius:8px;">⋯</button>
+      <div id="masOpcionesMesPanel" style="display:none; flex-direction:column; gap:6px; align-items:flex-end; position:absolute; top:100%; right:0; margin-top:4px; z-index:5; background:var(--card); border:1px solid var(--border); border-radius:10px; padding:8px; box-shadow:var(--shadow-md);">
+        <button id="clearMonthBtn" style="width:auto; padding:6px 12px; font-size:.72rem; background:var(--card2); color:var(--danger); border:1px solid var(--border); white-space:nowrap;">${t('borrar_mes')}</button>
+        ${papeleraActual ? `<button id="deshacerBorradoBtn" title="${papeleraActual.tipo==='año' ? `Deshacer el borrado del año ${papeleraActual.year}` : `Deshacer el borrado de ${mesLabel(papeleraActual.mes)} ${papeleraActual.year}`}" style="width:auto; padding:6px 12px; font-size:.72rem; background:var(--card2); color:var(--ok); border:1px solid var(--ok); white-space:nowrap;">↩️ Deshacer último borrado</button>` : ""}
       </div>
-      <div style="display:flex; flex-direction:column; gap:6px; align-items:flex-end;">
-        <button id="clearMonthBtn" style="width:auto; padding:6px 12px; font-size:.72rem; background:var(--card2); color:var(--danger); border:1px solid var(--border);">${t('borrar_mes')}</button>
-        ${papeleraActual ? `<button id="deshacerBorradoBtn" title="${papeleraActual.tipo==='año' ? `Deshacer el borrado del año ${papeleraActual.year}` : `Deshacer el borrado de ${mesLabel(papeleraActual.mes)} ${papeleraActual.year}`}" style="width:auto; padding:6px 12px; font-size:.72rem; background:var(--card2); color:var(--ok); border:1px solid var(--ok);">↩️ Deshacer último borrado</button>` : ""}
-      </div>
+    </div>
+    <div style="display:flex; align-items:flex-start; gap:8px; padding-right:40px;">
+      <button id="prevMesBtn" title="${LANG==='en'?'Previous month':'Mes anterior'}" style="width:auto; padding:4px 10px; font-size:1rem; background:var(--card2); color:var(--text); border:1px solid var(--border);">‹</button>
+      <h2 style="margin:0; display:flex; flex-direction:column; gap:4px; align-items:flex-start;"><span style="font-size:1.45rem; font-weight:800; line-height:1.1;">${mesLabel(mes)} ${year}</span> ${hist ? `<span class="badge">Periodo real: ${fmtDate(periodo.desde)} a ${fmtDate(periodo.hasta)}</span>` : `<span class="badge">Periodo estimado: ${fmtDate(periodo.desde)} a ${fmtDate(periodo.hasta)}</span>`}</h2>
+      <button id="nextMesBtn" title="${LANG==='en'?'Next month':'Mes siguiente'}" style="width:auto; padding:4px 10px; font-size:1rem; background:var(--card2); color:var(--text); border:1px solid var(--border);">›</button>
+    </div>
     </div>
     <div id="faltaHoyBanner">${s.faltaHoyHTML}</div>
   </div>
@@ -5068,6 +5070,25 @@ function attachMonthEvents(year, mes){
       }
     });
   });
+
+  const masOpcionesMesBtn = document.getElementById('masOpcionesMesBtn');
+  const masOpcionesMesPanel = document.getElementById('masOpcionesMesPanel');
+  if(masOpcionesMesBtn && masOpcionesMesPanel){
+    masOpcionesMesBtn.addEventListener('click', (e)=>{
+      e.stopPropagation();
+      masOpcionesMesPanel.style.display = masOpcionesMesPanel.style.display === 'flex' ? 'none' : 'flex';
+    });
+    if(!window.__masOpcionesMesCierreGlobalListo){
+      window.__masOpcionesMesCierreGlobalListo = true;
+      document.addEventListener('click', (e)=>{
+        const panel = document.getElementById('masOpcionesMesPanel');
+        const btn = document.getElementById('masOpcionesMesBtn');
+        if(panel && panel.style.display === 'flex' && !panel.contains(e.target) && e.target !== btn){
+          panel.style.display = 'none';
+        }
+      });
+    }
+  }
 
   const clearBtn = document.getElementById('clearMonthBtn');
   if(clearBtn){
