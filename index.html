@@ -3700,7 +3700,7 @@ async function facturasHTML(year){
       const pago = todosPago[mi];
       if(!pago.pagado){
         const limitePago = fechaLimitePago(hasta);
-        pagosPendientes.push({mes, limitePago, vencido: todayISO() > limitePago});
+        pagosPendientes.push({mes, limitePago, vencido: todayISO() > limitePago, tieneFactura: !!todosFacturaFoto[mi]});
       }
     }
     const subsidioExtra = todosSubsidio[mi];
@@ -3770,18 +3770,23 @@ async function facturasHTML(year){
     ` : `
     <div class="note" style="margin-bottom:6px; ${hayVencidos ? "color:var(--danger);" : ""}">${hayVencidos ? "⚠️ Tienes pago(s) vencido(s):" : "⏳ Tienes pago(s) pendiente(s) por confirmar:"}</div>
     ${pagosPendientes.map(p => `
-    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 0; border-bottom:1px dashed var(--border);">
-      <div>
-        <div style="font-size:.85rem; font-weight:700;">${mesLabel(p.mes)}</div>
-        <div style="font-size:.72rem; color:var(--sub); margin-top:2px;">Vence ${fmtDate(p.limitePago)}</div>
-      </div>
-      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:flex-end;">
+    <div style="padding:12px 0; border-bottom:1px dashed var(--border);">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px;">
+        <div>
+          <div style="font-size:.85rem; font-weight:700;">${mesLabel(p.mes)}</div>
+          <div style="font-size:.72rem; color:var(--sub); margin-top:2px;">Vence ${fmtDate(p.limitePago)}${p.tieneFactura ? ' · 📎 Factura subida' : ''}</div>
+        </div>
         <span class="badge" style="${p.vencido ? "background:rgba(242,84,91,.12); border-color:rgba(242,84,91,.3); color:var(--danger);" : "background:rgba(255,138,61,.12); border-color:rgba(255,138,61,.3); color:var(--accent);"}">${p.vencido ? "⚠️ Vencido" : "⏳ Pendiente"}</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
+        <button onclick="iniciarSubidaFacturaPendiente(${year}, '${p.mes}')" style="width:auto; padding:5px 10px; font-size:.78rem; background:var(--card2); color:var(--text); border:1px solid var(--border);">📤 ${p.tieneFactura ? 'Reemplazar factura' : 'Subir factura'}</button>
+        <button onclick="marcarPagadoDesdeFacturas(${year}, '${p.mes}')" style="width:auto; padding:5px 10px; font-size:.78rem; background:var(--ok); color:#06241a; border:1px solid var(--ok);">✅ Confirmar pago</button>
         <button onclick="irAMesDesdeResumen(${year}, '${p.mes}')" style="width:auto; padding:5px 10px; font-size:.78rem;">Ir al mes</button>
       </div>
     </div>
     `).join("")}
     `}
+    <input type="file" accept="image/*,application/pdf" id="pagosUploadInput" style="display:none;">
   </div>
   `;
   const heroAnualHTML = `
@@ -4053,6 +4058,34 @@ function attachFacturasEvents(){
       });
     });
   }
+  const pagosUploadInput = document.getElementById('pagosUploadInput');
+  if(pagosUploadInput){
+    pagosUploadInput.addEventListener('change', async ()=>{
+      const file = pagosUploadInput.files[0];
+      pagosUploadInput.value = '';
+      if(!file || !pagosUploadTarget) return;
+      const {year, mes} = pagosUploadTarget;
+      const resultado = await subirFacturaArchivo(file, year, mes);
+      if(resultado){
+        await saveFacturaFoto(year, mes, resultado);
+        renderContent();
+      }
+    });
+  }
+}
+
+// Target del input de archivo oculto del card "Pago de Facturas" — se llena justo
+// antes de abrir el selector de archivos, porque el input es compartido por todos
+// los meses pendientes de la lista.
+let pagosUploadTarget = null;
+function iniciarSubidaFacturaPendiente(year, mes){
+  pagosUploadTarget = {year, mes};
+  const input = document.getElementById('pagosUploadInput');
+  if(input) input.click();
+}
+async function marcarPagadoDesdeFacturas(year, mes){
+  await savePago(year, mes, {pagado:true, fecha: todayISO()});
+  renderContent();
 }
 
 function attachGraficasEvents(){
