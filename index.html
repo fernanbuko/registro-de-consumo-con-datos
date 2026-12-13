@@ -2790,15 +2790,12 @@ function closeDrawer(){
   document.getElementById('drawerOverlay').style.display = 'none';
   document.getElementById('drawerPanel').style.display = 'none';
 }
+// El footer del menú ya no muestra "Ajustes" — esa pantalla se abre desde el ícono
+// Perfil de la barra inferior, así que mostrarla aquí también era redundante.
 function renderDrawerFooter(){
   const footer = document.getElementById('drawerFooter');
   footer.innerHTML = "";
-  const row = drawerRow(`⚙️ ${t('tab_ajustes')}`, ()=>{
-    currentTab = "Ajustes"; closeDrawer(); renderSpecialTabs(); renderTabs(); renderContent();
-  }, {active: currentTab==="Ajustes"});
-  row.style.marginBottom = '0';
-  row.style.width = '100%';
-  footer.appendChild(row);
+  footer.style.display = 'none';
 }
 function drawerRow(label, onClick, opts){
   opts = opts || {};
@@ -2893,13 +2890,6 @@ function renderDrawer(){
     title.style.cssText = 'font-weight:800; font-size:1.05rem; margin-bottom:14px;';
     panel.appendChild(title);
 
-    panel.appendChild(drawerRow(`🏠 ${LANG==='en'?'Home':'Inicio'}`, ()=>{
-      closeDrawer();
-      volverAPantallaDeInicio();
-    }, {}));
-    panel.appendChild(drawerRow(`📊 ${t('tab_resumen')}`, ()=>{
-      closeDrawer(); navegarA("Resumen Anual");
-    }, {active: currentTab==="Resumen Anual"}));
     panel.appendChild(drawerRow(`💲 ${t('tab_tarifa')}`, ()=>{
       closeDrawer(); navegarA("Tarifa Eléctrica");
     }, {active: currentTab==="Tarifa Eléctrica"}));
