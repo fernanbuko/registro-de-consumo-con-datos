@@ -2619,8 +2619,9 @@ async function manejarBottomNav(key){
       if(inp){ inp.scrollIntoView({behavior:'smooth', block:'center'}); inp.focus(); }
     }, 0);
   } else if(key === 'graficas'){
-    const {year} = await encontrarMesActivo();
-    navegarA('Gráficas', year);
+    const activo = await encontrarMesActivo();
+    graficasEstado.year = activo.year; graficasEstado.mes = activo.mes;
+    navegarA('Gráficas', activo.year);
   } else if(key === 'facturas'){
     navegarA('Facturas');
   } else if(key === 'perfil'){
@@ -2980,10 +2981,13 @@ async function renderContent(){
     if(currentTab==="Tarifa Eléctrica"){ el.innerHTML = tarifaHTML(); return; }
     if(currentTab==="Facturas"){ el.innerHTML = await facturasHTML(currentYear); return; }
     if(currentTab==="Gráficas"){
-      const {year, mes} = await encontrarMesActivo();
-      el.innerHTML = await graficasHTML(year, mes);
-      await monthChart(year, mes);
-      await resumenChart(year);
+      if(graficasEstado.year === null){
+        const activo = await encontrarMesActivo();
+        graficasEstado.year = activo.year; graficasEstado.mes = activo.mes;
+      }
+      el.innerHTML = await graficasHTML();
+      attachGraficasEvents();
+      await dibujarGraficasChart();
       return;
     }
     el.innerHTML = await monthHTML(currentYear, currentTab);
@@ -3774,107 +3778,211 @@ async function facturasHTML(year){
   `;
 }
 
-// Las 3 tarjetas de gráficos (consumo mensual, real vs. estimado, año contra año) ya no
-// viven en Resumen Anual: se movieron a la pestaña "Gráficas" para que las gráficas
-// solo aparezcan ahí.
-function graficasAnualHTML(year){
-  return `
-  <div class="card"><h2>Consumo mensual (kWh)</h2><div style="position:relative; height:220px;"><canvas id="resumenChart"></canvas></div></div>
-  <div class="card">
-    <h2>Real vs. Estimado ($)</h2>
-    <div style="position:relative; height:220px;"><canvas id="comparacionChart"></canvas></div>
-    <div class="note">Compara, mes a mes, lo que realmente se facturó (o lo que ingresaste manualmente) contra lo que el Simulador habría calculado con la misma cantidad de kWh. Sirve para ver qué tan preciso es el Simulador.</div>
-  </div>
-  <div class="card">
-    <h2>Comparación Año Contra Año (kWh)</h2>
-    ${YEARS.length > 1 ? `<div style="position:relative; height:220px;"><canvas id="yearOverYearChart"></canvas></div><div class="note">Compara el consumo de cada mes entre los distintos años que tienes en la app (ej. Julio-${YEARS[0]} vs. Julio-${YEARS[1]}).</div>` : `<div class="note">Todavía solo tienes el año ${year}. Agrega otro año (arriba, "+ Agregar año") para ver esta comparación.</div>`}
-  </div>
-  `;
-}
+// ---- Pestaña Gráficas: un solo gráfico con selector Semana/Mes/Año, selector de
+// periodo y un interruptor Consumo (kWh) / Dólares ($), igual al diseño de referencia.
+let graficasEstado = { granularidad: 'mes', unidad: 'kwh', year: null, mes: null };
 
-function graficasMesHTML(year, mes){
-  return `
-  <div class="card"><h2>Consumo diario — ${mesLabel(mes)} ${year}</h2><div style="position:relative; height:220px;"><canvas id="monthChart"></canvas></div></div>
-  `;
-}
-
-async function graficasHTML(year, mes){
-  return `
-  <div class="card"><h2>📊 Gráficas</h2><div class="note" style="margin:0;">Consumo del mes activo y comparativas del año ${year}.</div></div>
-  ${graficasMesHTML(year, mes)}
-  ${graficasAnualHTML(year)}
-  `;
-}
-
-async function resumenChart(year){
-  destroyChart('resumenChart');
-  const labels=[], data=[];
-  const compLabels=[], compReal=[], compEst=[];
-  const [todosC, todosSubsidio, todosManual] = await Promise.all([
-    Promise.all(MESES.map(mes => computeMonth(year, mes))),
-    Promise.all(MESES.map(mes => loadSubsidioExtra(year, mes))),
-    Promise.all(MESES.map(mes => loadFacturaManual(year, mes)))
+// Calcula, para un mes dado, su consumo en kWh y su valor en dólares (real si ya está
+// facturado —histórico o factura manual—, o la proyección del Simulador si el mes
+// todavía está en curso), reutilizando analizarMes() tal como lo hace la vista de mes.
+async function datosMesParaGraficas(year, mes){
+  const [c, subsidioExtra, manual, meta] = await Promise.all([
+    computeMonth(year, mes),
+    loadSubsidioExtra(year, mes),
+    loadFacturaManual(year, mes),
+    loadMeta(year, mes)
   ]);
-  for(let mi=0; mi<MESES.length; mi++){
-    const mes = MESES[mi];
-    const c = todosC[mi];
-    const consumoReal = c.hist ? DATA[mes].consumo : c.consumoIngresado;
-    labels.push(mesLabel(mes).slice(0,3));
-    data.push(consumoReal || 0);
-    const subsidioExtra = todosSubsidio[mi];
-    const sim = consumoReal > 0 ? simulador(consumoReal, subsidioExtra, mes) : null;
-    let real = null;
-    if(c.hist) real = facturaReal(mes).totalFactura;
-    else { const manual = todosManual[mi]; if(manual.total!=null) real = manual.total; }
-    compLabels.push(mesLabel(mes).slice(0,3));
-    compReal.push(real!==null ? +real.toFixed(2) : null);
-    compEst.push(sim ? +sim.totalFactura.toFixed(2) : null);
+  const consumoKwh = c.hist ? DATA[mes].consumo : c.consumoIngresado;
+  let dolares, enProgreso;
+  if(c.hist){
+    dolares = facturaReal(mes).totalFactura; enProgreso = false;
+  } else if(manual.total !== null && manual.total !== undefined){
+    dolares = manual.total; enProgreso = false;
+  } else {
+    enProgreso = true;
+    const analisis = analizarMes(c, subsidioExtra);
+    const sim = consumoKwh > 0 ? simulador(consumoKwh, subsidioExtra, mes) : null;
+    dolares = analisis.simProyeccion ? analisis.simProyeccion.totalFactura : (sim ? sim.totalFactura : 0);
   }
+  return {year, mes, consumoKwh: consumoKwh||0, dolares: dolares||0, enProgreso, meta, rows: c.rows};
+}
+
+// Lista, de más reciente a más antiguo, todos los (año, mes) cuyo periodo ya arrancó
+// (tienen al menos un día de datos) — la misma fuente de verdad que usa el resto de
+// la app (c.rows[0].fecha), para que el selector de periodo nunca muestre un mes que
+// todavía no existe.
+async function listaPeriodosDisponibles(){
+  const combos = [];
+  YEARS.forEach(year => MESES.forEach(mes => combos.push({year, mes})));
+  const todosC = await Promise.all(combos.map(({year, mes}) => computeMonth(year, mes)));
+  const hoy = todayISO();
+  const out = [];
+  combos.forEach((combo, i)=>{
+    const desde = todosC[i].rows[0]?.fecha;
+    if(desde && desde <= hoy) out.push({...combo, desde});
+  });
+  out.sort((a,b)=> a.desde < b.desde ? 1 : -1);
+  return out;
+}
+
+function graficasSegmentoHTML(opciones, dataAttr, activo){
+  return `
+  <div style="display:flex; gap:6px; background:var(--card2); border-radius:12px; padding:4px;">
+    ${opciones.map(([val,label])=>`<button type="button" class="${dataAttr}-btn" data-${dataAttr}="${val}" style="flex:1; border:none; background:${activo===val?'var(--accent)':'transparent'}; color:${activo===val?'#1a1206':'var(--sub)'}; font-weight:700; font-size:.78rem; padding:9px 6px; border-radius:9px; cursor:pointer;">${label}</button>`).join('')}
+  </div>`;
+}
+
+async function graficasStatsMesHTML(year, mes, unidad){
+  const d = await datosMesParaGraficas(year, mes);
+  const principal = unidad==='kwh' ? kwh(d.consumoKwh) : money(d.dolares);
+  const secundario = unidad==='kwh' ? money(d.dolares) : kwh(d.consumoKwh);
+  const tituloPrincipal = `${d.enProgreso ? 'Total Estimado' : 'Total Real'} ${mesLabel(mes)}`;
+  let columnaDerecha;
+  if(d.enProgreso){
+    let badge = '';
+    if(d.meta){
+      const dentro = d.dolares <= d.meta;
+      badge = `<div class="badge" style="margin-top:6px; display:inline-block; background:${dentro?'rgba(52,211,153,.12)':'rgba(242,84,91,.12)'}; border-color:${dentro?'rgba(52,211,153,.3)':'rgba(242,84,91,.3)'}; color:${dentro?'var(--ok)':'var(--danger)'};">${dentro?'✅ Dentro de tu presupuesto':'⚠️ Fuera de tu presupuesto'}</div>`;
+    }
+    columnaDerecha = `
+    <div>
+      <div style="font-size:.7rem; color:var(--sub); font-weight:700; text-transform:uppercase; letter-spacing:.03em;">Proyección</div>
+      <div style="font-size:1.4rem; font-weight:700; font-family:var(--font-display); color:var(--accent); margin-top:4px;">${money(d.dolares)}</div>
+      ${badge}
+    </div>`;
+  } else {
+    columnaDerecha = `
+    <div>
+      <div style="font-size:.7rem; color:var(--sub); font-weight:700; text-transform:uppercase; letter-spacing:.03em;">Estado</div>
+      <div style="font-size:1rem; font-weight:700; margin-top:6px;">✅ Facturado</div>
+    </div>`;
+  }
+  return `
+  <div style="display:flex; justify-content:space-between; gap:14px; flex-wrap:wrap;">
+    <div>
+      <div style="font-size:.7rem; color:var(--sub); font-weight:700; text-transform:uppercase; letter-spacing:.03em;">${tituloPrincipal}</div>
+      <div style="font-size:1.7rem; font-weight:700; font-family:var(--font-display); margin-top:4px;">${principal}</div>
+      <div style="font-size:.78rem; color:var(--sub); margin-top:2px;">${secundario}</div>
+    </div>
+    ${columnaDerecha}
+  </div>`;
+}
+
+async function graficasStatsAnioHTML(year, unidad){
+  const todos = await Promise.all(MESES.map(mes => datosMesParaGraficas(year, mes)));
+  const totalKwh = todos.reduce((s,d)=> s + d.consumoKwh, 0);
+  const totalDolares = todos.reduce((s,d)=> s + d.dolares, 0);
+  const principal = unidad==='kwh' ? kwh(totalKwh) : money(totalDolares);
+  const secundario = unidad==='kwh' ? money(totalDolares) : kwh(totalKwh);
+  return `
+  <div>
+    <div style="font-size:.7rem; color:var(--sub); font-weight:700; text-transform:uppercase; letter-spacing:.03em;">Total ${year}</div>
+    <div style="font-size:1.7rem; font-weight:700; font-family:var(--font-display); margin-top:4px;">${principal}</div>
+    <div style="font-size:.78rem; color:var(--sub); margin-top:2px;">${secundario}</div>
+  </div>`;
+}
+
+async function graficasHTML(){
+  const {granularidad, unidad, year, mes} = graficasEstado;
+  const granHTML = graficasSegmentoHTML([['semana','Semana'],['mes','Mes'],['año','Año']], 'graf-gran', granularidad);
+  const unidadHTML = graficasSegmentoHTML([['kwh','Consumo (kWh)'],['dolares','Dólares ($)']], 'graf-unidad', unidad);
+
+  let periodoHTML = '';
+  if(granularidad !== 'año'){
+    const periodos = await listaPeriodosDisponibles();
+    if(periodos.length){
+      periodoHTML = `
+      <select id="graficasPeriodoSelect" style="width:100%; margin-top:10px;">
+        ${periodos.map(p=>`<option value="${p.year}|${p.mes}" ${p.year===year && p.mes===mes?'selected':''}>${mesLabel(p.mes)} ${p.year}</option>`).join('')}
+      </select>`;
+    }
+  }
+
+  const statsHTML = granularidad === 'año'
+    ? await graficasStatsAnioHTML(year, unidad)
+    : await graficasStatsMesHTML(year, mes, unidad);
+
+  return `
+  <div class="card"><h2>📊 Gráficas</h2>${granHTML}${periodoHTML}</div>
+  <div class="card">
+    ${unidadHTML}
+    <div style="margin-top:14px;">${statsHTML}</div>
+    <div style="position:relative; height:220px; margin-top:14px;"><canvas id="graficasMainChart"></canvas></div>
+    ${granularidad==='semana' ? `<div class="note" style="margin-top:8px;">* El valor en dólares por semana es aproximado (usa la tarifa promedio del mes), porque CNEL no factura por semana.</div>` : ''}
+  </div>
+  `;
+}
+
+async function dibujarGraficasChart(){
+  destroyChart('graficasMainChart');
+  const ctx = document.getElementById('graficasMainChart');
+  if(!ctx) return;
+  const {granularidad, unidad, year, mes} = graficasEstado;
+  let labels = [], valores = [], indiceDestacado = -1;
   try{
-    const ctx = document.getElementById('resumenChart');
-    charts['resumenChart'] = new Chart(ctx, {
+    if(granularidad === 'mes'){
+      const periodos = await listaPeriodosDisponibles();
+      const idx = Math.max(0, periodos.findIndex(p=>p.year===year && p.mes===mes));
+      const ventana = periodos.slice(idx, idx+6).reverse();
+      const datos = await Promise.all(ventana.map(p=>datosMesParaGraficas(p.year, p.mes)));
+      labels = datos.map(d=>mesLabel(d.mes).slice(0,3));
+      valores = datos.map(d=> unidad==='kwh' ? d.consumoKwh : d.dolares);
+      indiceDestacado = datos.length - 1;
+    } else if(granularidad === 'semana'){
+      const d = await datosMesParaGraficas(year, mes);
+      const sim = d.consumoKwh > 0 ? simulador(d.consumoKwh, await loadSubsidioExtra(year, mes), mes) : null;
+      const tarifaProm = sim ? sim.tarifaProm : 0;
+      const semanas = [];
+      for(let i=0; i<d.rows.length; i+=7) semanas.push(d.rows.slice(i, i+7));
+      labels = semanas.map((_,i)=>`Sem ${i+1}`);
+      valores = semanas.map(semana=>{
+        const kwhSemana = semana.reduce((s,r)=> s + (r.consumo||0), 0);
+        return unidad==='kwh' ? +kwhSemana.toFixed(1) : +(kwhSemana*tarifaProm).toFixed(2);
+      });
+      indiceDestacado = semanas.length - 1;
+    } else {
+      labels = YEARS.map(String);
+      valores = await Promise.all(YEARS.map(async y=>{
+        const todos = await Promise.all(MESES.map(mes2 => datosMesParaGraficas(y, mes2)));
+        const totalKwh = todos.reduce((s,d)=> s + d.consumoKwh, 0);
+        const totalDolares = todos.reduce((s,d)=> s + d.dolares, 0);
+        return unidad==='kwh' ? +totalKwh.toFixed(1) : +totalDolares.toFixed(2);
+      }));
+      indiceDestacado = YEARS.indexOf(year);
+    }
+    const colores = valores.map((_,i)=> i===indiceDestacado ? '#ff8a3d' : '#34d399');
+    charts['graficasMainChart'] = new Chart(ctx, {
       type:'bar',
-      data:{labels, datasets:[{label:'kWh', data, backgroundColor:'#ff8a3d', borderRadius:4}]},
+      data:{ labels, datasets:[{ data: valores, backgroundColor: colores, borderRadius:6 }] },
       options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{ x:{ticks:{color:'#8a94a6'}, grid:{display:false}}, y:{ticks:{color:'#8a94a6'}, grid:{color:'#232c3a'}} } }
     });
-    destroyChart('comparacionChart');
-    const compCtx = document.getElementById('comparacionChart');
-    if(compCtx){
-      charts['comparacionChart'] = new Chart(compCtx, {
-        type:'bar',
-        data:{ labels: compLabels, datasets:[
-          {label:'Real / Ingresado', data: compReal, backgroundColor:'#ff8a3d'},
-          {label:'Estimado (Simulador)', data: compEst, backgroundColor:'#34d399'}
-        ]},
-        options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:true, labels:{color:'#8a94a6'}}}, scales:{ x:{ticks:{color:'#8a94a6'}, grid:{display:false}}, y:{ticks:{color:'#8a94a6'}, grid:{color:'#232c3a'}} } }
-      });
-    }
-
-    destroyChart('yearOverYearChart');
-    const yoyCtx = document.getElementById('yearOverYearChart');
-    if(yoyCtx && YEARS.length > 1){
-      const yoyLabels = MESES.map(m => mesLabel(m).slice(0,3));
-      const palette = ['#ff8a3d','#34d399','#f2545b','#e8b169','#a78bfa','#6ea8fe'];
-      const todosPorAnio = await Promise.all(
-        YEARS.map(y => Promise.all(MESES.map(mes => computeMonth(y, mes))))
-      );
-      const datasets = YEARS.map((y, i) => {
-        const cs = todosPorAnio[i];
-        const yData = MESES.map((mes, mi) => {
-          const cy = cs[mi];
-          const consumoRealY = cy.hist ? DATA[mes].consumo : cy.consumoIngresado;
-          return +((consumoRealY)||0).toFixed(1);
-        });
-        return {label:String(y), data:yData, backgroundColor: palette[i % palette.length]};
-      });
-      charts['yearOverYearChart'] = new Chart(yoyCtx, {
-        type:'bar',
-        data:{ labels: yoyLabels, datasets },
-        options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:true, labels:{color:'#8a94a6'}}}, scales:{ x:{ticks:{color:'#8a94a6'}, grid:{display:false}}, y:{ticks:{color:'#8a94a6'}, grid:{color:'#232c3a'}} } }
-      });
-    }
   } catch(err){
-    console.error('No se pudieron dibujar las gráficas (¿sin conexión a internet para cargar Chart.js?):', err);
+    console.error('No se pudo dibujar la gráfica (¿sin conexión a internet para cargar Chart.js?):', err);
+  }
+}
+
+async function refrescarGraficas(){
+  const el = document.getElementById('content');
+  el.innerHTML = await graficasHTML();
+  attachGraficasEvents();
+  await dibujarGraficasChart();
+}
+
+function attachGraficasEvents(){
+  document.querySelectorAll('[data-graf-gran]').forEach(b=>{
+    b.addEventListener('click', ()=>{ graficasEstado.granularidad = b.dataset.grafGran; refrescarGraficas(); });
+  });
+  document.querySelectorAll('[data-graf-unidad]').forEach(b=>{
+    b.addEventListener('click', ()=>{ graficasEstado.unidad = b.dataset.grafUnidad; refrescarGraficas(); });
+  });
+  const sel = document.getElementById('graficasPeriodoSelect');
+  if(sel){
+    sel.addEventListener('change', ()=>{
+      const [y, m] = sel.value.split('|');
+      graficasEstado.year = parseInt(y, 10);
+      graficasEstado.mes = m;
+      refrescarGraficas();
+    });
   }
 }
 
@@ -4425,14 +4533,6 @@ async function monthHTML(year, mes){
 
   return `
   <div class="card">
-    <h2 style="margin-bottom:6px;">${LANG==='en'?'Client Info':'Ficha del Cliente'}</h2>
-    <div class="kv"><span>${LANG==='en'?'Name':'Nombre'}</span><span class="v">${CLIENTE.nombre||"-"}</span></div>
-    <div class="kv"><span>${LANG==='en'?'ID (cédula)':'Cédula'}</span><span class="v">${CLIENTE.cedula||"-"}</span></div>
-    <div class="kv"><span>${LANG==='en'?'Address':'Dirección'}</span><span class="v">${CLIENTE.direccion||"-"}</span></div>
-    <div class="kv"><span>${LANG==='en'?'Account':'Cuenta Contrato'}</span><span class="v blue">${CLIENTE.cuenta||"-"}</span></div>
-    <div class="kv"><span>${LANG==='en'?'Meter No.':'Medidor No.'}</span><span class="v">${CLIENTE.medidor||"-"}</span></div>
-  </div>
-  <div class="card">
     <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap;">
       <div style="display:flex; align-items:center; gap:8px;">
         <button id="prevMesBtn" title="${LANG==='en'?'Previous month':'Mes anterior'}" style="width:auto; padding:4px 10px; font-size:1rem; background:var(--card2); color:var(--text); border:1px solid var(--border);">‹</button>
@@ -4886,21 +4986,6 @@ function attachFacturaFotoCardEvents(year, mes){
       }
       fileInput.value = '';
     });
-  }
-}
-async function monthChart(year, mes){
-  destroyChart('monthChart');
-  const c = await computeMonth(year, mes);
-  const ctx = document.getElementById('monthChart');
-  if(!ctx) return;
-  try{
-    charts['monthChart'] = new Chart(ctx, {
-      type:'bar',
-      data:{ labels:c.rows.map(r=>{ if(!r.fecha) return ""; const [y,m,d]=r.fecha.split("-"); return DATE_FORMAT==="mdy" ? `${m}/${d}` : `${d}/${m}`; }), datasets:[{label:'kWh', data:c.rows.map(r=>r.consumo), backgroundColor:'#ff8a3d', borderRadius:3}] },
-      options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{ x:{ticks:{color:'#8a94a6', font:{size:9}}, grid:{display:false}}, y:{ticks:{color:'#8a94a6'}, grid:{color:'#232c3a'}} } }
-    });
-  } catch(err){
-    console.error('No se pudo dibujar la gráfica del mes (¿sin conexión a internet para cargar Chart.js?):', err);
   }
 }
 
