@@ -2898,7 +2898,24 @@ async function renderContent(){
 
 async function ajustesHTML(){
   const tuyaConfig = (!MODO_INVITADO && FIREBASE_UID) ? await loadTuyaConfig(PERFIL_ACTIVO) : null;
+  const nombreParaAvatar = (CLIENTE.nombre || "").trim();
+  const inicialesAvatar = nombreParaAvatar
+    ? nombreParaAvatar.split(/\s+/).slice(0,2).map(p=>p[0]).join("").toUpperCase()
+    : "⚡";
+  const correoActual = (!MODO_INVITADO && FIREBASE_UID && firebase.auth().currentUser) ? firebase.auth().currentUser.email : "";
+  const perfilCardHTML = (!MODO_INVITADO && (nombreParaAvatar || correoActual)) ? `
+  <div class="card">
+    <div style="display:flex; align-items:center; gap:14px;">
+      <div style="width:50px; height:50px; border-radius:50%; flex:0 0 auto; background:linear-gradient(135deg, var(--accent), var(--accent-deep)); display:flex; align-items:center; justify-content:center; font-size:1.05rem; font-weight:700; font-family:var(--font-display); color:#1a1206;">${inicialesAvatar}</div>
+      <div style="min-width:0;">
+        <div style="font-size:.98rem; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${nombreParaAvatar || "-"}</div>
+        ${correoActual ? `<div style="font-size:.78rem; color:var(--sub); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${correoActual}</div>` : ""}
+      </div>
+    </div>
+  </div>
+  ` : "";
   return `
+  ${perfilCardHTML}
   <div class="card">
     <h2>${t('ajustes_title')}</h2>
     <div class="note" style="margin-bottom:14px;">${t('ajustes_sub')}</div>
@@ -2942,16 +2959,19 @@ async function ajustesHTML(){
   </div>
 
   <div class="card">
-    <h2>⚡ ${LANG==='en' ? 'Smart Meter (Tuya)' : 'Medidor Inteligente (Tuya)'}</h2>
+    <div style="display:flex; align-items:center; gap:8px; margin-bottom:10px;">
+      <div style="width:30px; height:30px; border-radius:9px; background:rgba(255,138,61,.14); display:flex; align-items:center; justify-content:center; font-size:14px; flex:0 0 auto;">⚡</div>
+      <h2 style="margin:0;">${LANG==='en' ? 'Smart Meter (Tuya)' : 'Medidor Inteligente (Tuya)'}</h2>
+    </div>
     ${(MODO_INVITADO || !FIREBASE_UID) ? `
     <div class="note">${LANG==='en' ? 'You need an account (sign in) to connect a smart meter.' : 'Necesitas una cuenta (inicia sesión) para conectar un medidor inteligente.'}</div>
     ` : `
     ${tuyaConfig ? `
     <div class="kv"><span>Device ID</span><span class="v">${tuyaConfig.deviceId}</span></div>
     <div class="kv"><span>${LANG==='en'?'Calibration offset':'Offset de calibración'}</span><span class="v">${tuyaConfig.offsetKWh.toFixed(2)} kWh</span></div>
-    <div class="note" style="margin:10px 0;">${LANG==='en'
-      ? 'Your meter is already connected — the daily reading fills in on its own. If you need to recalibrate (e.g. you replaced the meter), use the form below again.'
-      : 'Tu medidor ya está conectado — la lectura diaria se llena sola. Si necesitas recalibrarlo (ej. cambiaste el medidor), usa el formulario de abajo otra vez.'}</div>
+    <div style="margin:10px 0; padding:9px 12px; border-radius:var(--radius-sm); background:rgba(52,211,153,.1); border:1px solid rgba(52,211,153,.28); font-size:.78rem; color:var(--ok); font-weight:600;">${LANG==='en'
+      ? '✅ Connected — the daily reading fills in on its own. To recalibrate (e.g. you replaced the meter), use the form below again.'
+      : '✅ Conectado — la lectura diaria se llena sola. Si necesitas recalibrarlo (ej. cambiaste el medidor), usa el formulario de abajo otra vez.'}</div>
     ` : `
     <div class="note" style="margin-bottom:10px;">${LANG==='en'
       ? 'To connect your smart meter, first ask to have your Smart Life account linked to the project — you\'ll get a "Device ID". Then fill it in here along with the current real reading of your physical meter, to calibrate it.'
@@ -3566,21 +3586,38 @@ async function resumenHTML(year){
     ${pagosPendientes.length === 0 ? `
     <div class="note">✅ Estás al día — no hay ningún mes con el periodo terminado y sin marcar como pagado.</div>
     ` : `
-    <div class="note" style="margin-bottom:10px; ${hayVencidos ? "color:var(--danger);" : ""}">${hayVencidos ? "⚠️ Tienes pago(s) vencido(s):" : "⏳ Tienes pago(s) pendiente(s) por confirmar:"}</div>
-    <table>
-      <tr><th>Mes</th><th>Vence</th><th>Estado</th><th></th></tr>
-      ${pagosPendientes.map(p => `
-      <tr>
-        <td>${mesLabel(p.mes)}</td>
-        <td>${fmtDate(p.limitePago)}</td>
-        <td>${p.vencido ? `<span style="color:var(--danger);">⚠️ Vencido</span>` : `⏳ Pendiente`}</td>
-        <td><button onclick="irAMesDesdeResumen(${year}, '${p.mes}')" style="width:auto; padding:5px 10px; font-size:.78rem;">Ir al mes</button></td>
-      </tr>
-      `).join("")}
-    </table>
+    <div class="note" style="margin-bottom:6px; ${hayVencidos ? "color:var(--danger);" : ""}">${hayVencidos ? "⚠️ Tienes pago(s) vencido(s):" : "⏳ Tienes pago(s) pendiente(s) por confirmar:"}</div>
+    ${pagosPendientes.map(p => `
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 0; border-bottom:1px dashed var(--border);">
+      <div>
+        <div style="font-size:.85rem; font-weight:700;">${mesLabel(p.mes)}</div>
+        <div style="font-size:.72rem; color:var(--sub); margin-top:2px;">Vence ${fmtDate(p.limitePago)}</div>
+      </div>
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:flex-end;">
+        <span class="badge" style="${p.vencido ? "background:rgba(242,84,91,.12); border-color:rgba(242,84,91,.3); color:var(--danger);" : "background:rgba(255,138,61,.12); border-color:rgba(255,138,61,.3); color:var(--accent);"}">${p.vencido ? "⚠️ Vencido" : "⏳ Pendiente"}</span>
+        <button onclick="irAMesDesdeResumen(${year}, '${p.mes}')" style="width:auto; padding:5px 10px; font-size:.78rem;">Ir al mes</button>
+      </div>
+    </div>
+    `).join("")}
     `}
   </div>
   `;
+  const heroAnualHTML = `
+  <div class="card" style="background:linear-gradient(150deg, var(--card2) 0%, var(--card) 70%); position:relative; overflow:hidden;">
+    <div style="position:absolute; top:-50px; right:-30px; width:170px; height:170px; border-radius:50%; background:radial-gradient(circle, rgba(255,138,61,.2), transparent 70%); pointer-events:none;"></div>
+    <div style="position:relative;">
+      <div style="font-size:.7rem; color:var(--sub); font-weight:700; letter-spacing:.04em; text-transform:uppercase;">Total facturado real — ${year}</div>
+      <div style="display:flex; align-items:baseline; gap:8px; margin-top:6px;">
+        <span style="font-size:2.1rem; font-weight:700; font-family:var(--font-display); color:var(--text);">${money(totalReal)}</span>
+      </div>
+      <div style="font-size:.78rem; color:var(--sub); margin-top:6px;">${facturados.length} de 12 meses con factura real</div>
+    </div>
+  </div>
+  `;
+  const chipsFacturadosHTML = facturados.length
+    ? facturados.map(m => `<span class="badge" style="background:rgba(52,211,153,.12); border-color:rgba(52,211,153,.3); color:var(--ok);">${m}</span>`).join(" ")
+    : `<span class="note" style="margin:0;">Ninguno todavía</span>`;
+  const chipsPendientesHTML = pendientes.map(m => `<span class="badge">${m}</span>`).join(" ");
   return `
   <div class="card">
     <h2>${LANG==='en'?'Client Info':'Ficha del Cliente'}</h2>
@@ -3591,12 +3628,15 @@ async function resumenHTML(year){
     <div class="kv"><span>${LANG==='en'?'Meter No.':'Medidor No.'}</span><span class="v">${CLIENTE.medidor||"-"}</span></div>
     ${PERFILES.length > 1 ? `<div class="note" style="margin-top:8px;">${LANG==='en'?'Edit or switch profiles in Settings.':'Edita o cambia de perfil desde Ajustes.'}</div>` : ""}
   </div>
+  ${heroAnualHTML}
   ${diasPendientesHTML}
   ${pagosCardHTML}
   <div class="card">
     <h2>Meses Facturados — ${year}</h2>
-    <div class="kv"><span>Meses con factura real</span><span class="v blue">${facturados.length ? facturados.join(", ") : "Ninguno todavía"}</span></div>
-    <div class="kv"><span>Meses aún sin facturar (estimado)</span><span class="v">${pendientes.join(", ")}</span></div>
+    <div style="font-size:.72rem; color:var(--sub); margin-bottom:6px; font-weight:700; text-transform:uppercase; letter-spacing:.03em;">Con factura real</div>
+    <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px;">${chipsFacturadosHTML}</div>
+    <div style="font-size:.72rem; color:var(--sub); margin-bottom:6px; font-weight:700; text-transform:uppercase; letter-spacing:.03em;">Aún sin facturar (estimado)</div>
+    <div style="display:flex; flex-wrap:wrap; gap:6px;">${chipsPendientesHTML}</div>
   </div>
   <div class="card">
     <h2>Días Facturados por Mes</h2>
