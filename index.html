@@ -2351,11 +2351,25 @@ async function construirReporteMes(year, mes){
 }
 
 async function generarReportePDF(){
+  const esMes = MESES.includes(currentTab);
+  if(esMes){ await generarReportePDFParaMes(currentYear, currentTab); return; }
   const w = window.open('', '_blank');
   if(!w){ alert('El navegador bloqueó la ventana emergente. Permite ventanas emergentes para generar el reporte.'); return; }
   w.document.write('<p style="font-family:Arial;padding:20px;">Generando reporte…</p>');
-  const esMes = MESES.includes(currentTab);
-  const html = esMes ? await construirReporteMes(currentYear, currentTab) : await construirReportePDF();
+  const html = await construirReportePDF();
+  w.document.open();
+  w.document.write(html);
+  w.document.close();
+  setTimeout(()=>{ try{ w.focus(); w.print(); }catch(e){} }, 300);
+}
+
+// Igual que generarReportePDF(), pero para un mes específico sin depender de qué
+// pestaña esté abierta — se usa desde el Historial de Planillas Emitidas en Facturas.
+async function generarReportePDFParaMes(year, mes){
+  const w = window.open('', '_blank');
+  if(!w){ alert('El navegador bloqueó la ventana emergente. Permite ventanas emergentes para generar el reporte.'); return; }
+  w.document.write('<p style="font-family:Arial;padding:20px;">Generando reporte…</p>');
+  const html = await construirReporteMes(year, mes);
   w.document.open();
   w.document.write(html);
   w.document.close();
@@ -3627,6 +3641,7 @@ async function facturasHTML(year){
   let totalReal = 0;
   let totalDias = 0;
   const comparacion = []; // {mes, real, estimado}
+  const historialRows = []; // {mes, totalFactura, consumoReal, origen, pagado, vencido} — solo meses con factura real (CNEL o manual)
   // Antes esto pedía computeMonth/loadSubsidioExtra/loadFacturaManual UNO POR UNO para
   // cada uno de los 12 meses (en fila, esperando cada consulta antes de pedir la
   // siguiente) — con cuenta en la nube (Firestore), cada consulta es un viaje de red,
@@ -3700,6 +3715,11 @@ async function facturasHTML(year){
     if(realParaComparar!==null || simSiempre){
       comparacion.push({mes, real: realParaComparar, estimado: simSiempre ? simSiempre.totalFactura : null});
     }
+    if(realParaComparar !== null){
+      const pagoInfo = todosPago[mi];
+      const vencido = !!hasta && !pagoInfo.pagado && todayISO() > fechaLimitePago(hasta);
+      historialRows.push({mes, totalFactura, consumoReal, origen, pagado: !!pagoInfo.pagado, vencido});
+    }
     rows += `<tr>
       <td>${mesLabel(mes)}</td>
       <td>${lectIni!==undefined&&lectIni!==null ? lectIni.toFixed(2) : "-"}</td>
@@ -3755,9 +3775,26 @@ async function facturasHTML(year){
     ? facturados.map(m => `<span class="badge" style="background:rgba(52,211,153,.12); border-color:rgba(52,211,153,.3); color:var(--ok);">${m}</span>`).join(" ")
     : `<span class="note" style="margin:0;">Ninguno todavía</span>`;
   const chipsPendientesHTML = pendientes.map(m => `<span class="badge">${m}</span>`).join(" ");
+  const historialCardHTML = `
+  <div class="card">
+    <h2>📋 Historial de Planillas Emitidas</h2>
+    ${historialRows.length === 0 ? `<div class="note">Todavía no tienes ninguna factura registrada este año.</div>` : [...historialRows].reverse().map(h => {
+      const estadoPago = h.pagado ? {texto:'Pagado', icon:'✅', color:'var(--ok)'} : h.vencido ? {texto:'Vencido', icon:'⚠️', color:'var(--danger)'} : {texto:'Pendiente', icon:'⏳', color:'var(--accent)'};
+      return `
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 0; border-bottom:1px dashed var(--border);">
+        <div style="min-width:0;">
+          <div style="font-size:.88rem; font-weight:700;">${mesLabel(h.mes)} ${year}</div>
+          <div style="font-size:.78rem; color:var(--sub); margin-top:2px;">${h.origen} ${money(h.totalFactura)} (${kwh(h.consumoReal)}) · <span style="color:${estadoPago.color};">${estadoPago.texto} ${estadoPago.icon}</span></div>
+        </div>
+        <button onclick="generarReportePDFParaMes(${year}, '${h.mes}')" title="${LANG==='en'?'Download/print this invoice':'Descargar / imprimir esta factura'}" style="width:auto; flex:0 0 auto; padding:8px 10px; background:none; border:1px solid var(--border); color:var(--accent); border-radius:8px; cursor:pointer; font-size:1.1rem; line-height:1;">📄</button>
+      </div>`;
+    }).join("")}
+  </div>
+  `;
   return `
   ${heroAnualHTML}
   ${pagosCardHTML}
+  ${historialCardHTML}
   <div class="card">
     <h2>Meses Facturados — ${year}</h2>
     <div style="font-size:.72rem; color:var(--sub); margin-bottom:6px; font-weight:700; text-transform:uppercase; letter-spacing:.03em;">Con factura real</div>
