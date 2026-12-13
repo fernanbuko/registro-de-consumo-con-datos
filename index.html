@@ -3806,12 +3806,21 @@ async function inicioConsumoCardHTML(){
   return `
   <div class="card" style="background:linear-gradient(150deg, var(--card2) 0%, var(--card) 70%); position:relative; overflow:hidden;">
     <div style="position:absolute; top:-50px; right:-30px; width:170px; height:170px; border-radius:50%; background:radial-gradient(circle, rgba(255,138,61,.2), transparent 70%); pointer-events:none;"></div>
-    <div style="position:relative; font-size:.7rem; color:var(--sub); font-weight:700; letter-spacing:.04em; text-transform:uppercase;">${LANG==='en' ? 'Consumption of' : 'Consumo de'} ${mesLabel(mes)}</div>
-    <div style="position:relative; display:flex; align-items:baseline; gap:8px; margin-top:6px;">
-      <span style="font-size:2.3rem; font-weight:700; font-family:var(--font-display); color:var(--text);">${c.consumoIngresado.toFixed(0)}</span>
-      <span style="font-size:.9rem; color:var(--sub); font-weight:600;">kWh</span>
+    <div style="position:relative; display:flex; align-items:center; gap:14px;">
+      <div style="flex:1; min-width:0;">
+        <div style="font-size:.7rem; color:var(--sub); font-weight:700; letter-spacing:.04em; text-transform:uppercase;">${LANG==='en' ? 'Consumption of' : 'Consumo de'} ${mesLabel(mes)}</div>
+        <div style="display:flex; align-items:baseline; gap:8px; margin-top:6px;">
+          <span style="font-size:2.3rem; font-weight:700; font-family:var(--font-display); color:var(--text);">${c.consumoIngresado.toFixed(0)}</span>
+          <span style="font-size:.9rem; color:var(--sub); font-weight:600;">kWh</span>
+        </div>
+      </div>
+      ${simHastaHoy ? `
+      <div style="text-align:center; flex:0 0 auto;">
+        <div style="font-size:1.25rem; font-weight:700; font-family:var(--font-display); color:var(--ok);">${money(simHastaHoy.totalFactura)}</div>
+        <div style="font-size:.62rem; color:var(--sub);">${LANG==='en' ? 'so far' : 'hasta hoy'}</div>
+      </div>
+      ` : ''}
     </div>
-    ${simHastaHoy ? `<div style="position:relative; font-size:.85rem; color:var(--ok); font-weight:700; margin-top:2px;">≈ ${money(simHastaHoy.totalFactura)} ${LANG==='en' ? 'so far' : 'hasta hoy'}</div>` : ''}
     <div style="position:relative; height:1px; background:var(--border); margin:14px 0 12px;"></div>
     <div style="position:relative; display:flex; justify-content:space-between; gap:8px;">
       <div>
