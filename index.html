@@ -435,7 +435,8 @@
 // y si no (por ejemplo al abrir el .html descargado directo en el navegador),
 // guarda en localStorage del propio navegador para que los datos no se borren.
 const HAS_CLAUDE_STORAGE = (typeof window !== 'undefined' && !!window.storage);
-let FIREBASE_UID = null;      // se llena al iniciar sesión
+let FIREBASE_UID = null;      // de quién son los datos que se están usando (puede ser de otra persona si te compartieron acceso)
+let FIREBASE_AUTH_UID = null; // tu propio uid de inicio de sesión (siempre el tuyo, aunque estés viendo datos compartidos)
 let FIREBASE_DATOS = {};      // copia en memoria de los datos guardados en la nube de este usuario
 let MODO_INVITADO = false;    // true mientras se explora la demo — nada de esto se guarda de verdad
 let INVITADO_DATOS = {};      // almacén en memoria, solo para la sesión de demo
@@ -3335,6 +3336,20 @@ async function ajustesHTML(){
     `}
   </div>
 
+  ${(FIREBASE_UID && !MODO_INVITADO) ? `
+  <div class="card">
+    <h2>👪 Compartir acceso</h2>
+    <div class="note" style="margin-bottom:10px;">Agrega el correo de Gmail de otra persona de la casa para que inicie sesión con su propia cuenta de Google y vea y edite exactamente los mismos datos que tú (lecturas, pagos, ajustes — todo). No necesitas poner tu cuenta en su celular.</div>
+    ${FIREBASE_UID !== FIREBASE_AUTH_UID ? `<div class="note" style="margin-bottom:10px; color:var(--accent);">Estás viendo los datos compartidos por otra cuenta — también puedes agregar o quitar colaboradores desde aquí.</div>` : ''}
+    <div id="colaboradoresLista" style="margin-bottom:10px;">${await colaboradoresListaHTML()}</div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <input type="email" id="colaboradorEmailInput" placeholder="correo@gmail.com" style="flex:1; min-width:180px; padding:8px 10px; border-radius:6px; border:1px solid var(--border); background:var(--card2); color:var(--text);">
+      <button id="agregarColaboradorBtn" style="width:auto; padding:8px 14px;">+ Agregar</button>
+    </div>
+    <div class="note" id="colaboradorError" style="display:none; color:var(--danger); margin-top:8px;"></div>
+  </div>
+  ` : ''}
+
   ${(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) ? `
   <div class="card">
     <h2>🔔 Notificaciones</h2>
@@ -3543,6 +3558,28 @@ function attachAjustesEvents(){
   const compartirBtnAjustes = document.getElementById('compartirAppBtnAjustes');
   if(compartirBtnAjustes){
     compartirBtnAjustes.addEventListener('click', iniciarFlujoCompartir);
+  }
+
+  const agregarColaboradorBtn = document.getElementById('agregarColaboradorBtn');
+  if(agregarColaboradorBtn){
+    wireQuitarColaboradorBtns();
+    const colaboradorError = document.getElementById('colaboradorError');
+    const mostrarErrorColaborador = (msg)=>{ colaboradorError.textContent = msg; colaboradorError.style.display = 'block'; };
+    agregarColaboradorBtn.addEventListener('click', async ()=>{
+      colaboradorError.style.display = 'none';
+      const input = document.getElementById('colaboradorEmailInput');
+      try{
+        agregarColaboradorBtn.disabled = true;
+        await agregarColaborador(input.value);
+        input.value = '';
+        document.getElementById('colaboradoresLista').innerHTML = await colaboradoresListaHTML();
+        wireQuitarColaboradorBtns();
+      }catch(e){
+        mostrarErrorColaborador(e && e.message ? e.message : 'No se pudo agregar. Intenta de nuevo.');
+      }finally{
+        agregarColaboradorBtn.disabled = false;
+      }
+    });
   }
 
   const notifRecordatorioSelect = document.getElementById('notifRecordatorioSelect');
@@ -5465,6 +5502,72 @@ async function cargarDatosDeFirebase(){
   }
 }
 
+// --- Compartir acceso con otras cuentas de Google ----------------------------------
+// Cualquiera de la lista "compartidoCon" de un documento puede leerlo y escribirlo tal
+// cual como el dueño (mismo nivel de acceso) — así varias personas de la misma casa ven
+// y editan los mismos datos, cada una con su propio inicio de sesión de Google.
+function normalizarCorreo(correo){
+  return (correo||"").trim().toLowerCase();
+}
+
+// Decide con qué documento trabajar al iniciar sesión: el propio, o el de otra cuenta
+// que te haya agregado como colaborador.
+async function resolverUidEfectivo(user){
+  try{
+    const correo = normalizarCorreo(user.email);
+    if(!correo) return user.uid;
+    const q = await firebase.firestore().collection('usuarios')
+      .where('compartidoCon', 'array-contains', correo).limit(1).get();
+    if(!q.empty) return q.docs[0].id;
+  }catch(e){ console.error('No se pudo revisar si hay acceso compartido:', e); }
+  return user.uid;
+}
+
+async function leerColaboradores(){
+  try{
+    const snap = await firebase.firestore().collection('usuarios').doc(FIREBASE_UID).get();
+    const lista = (snap.exists && snap.data().compartidoCon) ? snap.data().compartidoCon : [];
+    return Array.isArray(lista) ? lista : [];
+  }catch(e){ console.error('No se pudieron leer los colaboradores:', e); return []; }
+}
+
+async function agregarColaborador(correo){
+  const limpio = normalizarCorreo(correo);
+  if(!limpio || !limpio.includes('@')) throw new Error('Escribe un correo válido.');
+  await firebase.firestore().collection('usuarios').doc(FIREBASE_UID)
+    .set({ compartidoCon: firebase.firestore.FieldValue.arrayUnion(limpio) }, {merge:true});
+}
+
+async function quitarColaborador(correo){
+  await firebase.firestore().collection('usuarios').doc(FIREBASE_UID)
+    .update({ compartidoCon: firebase.firestore.FieldValue.arrayRemove(correo) });
+}
+
+// Vuelve a conectar los botones "Quitar" de la lista de colaboradores cada vez que esa
+// lista se vuelve a dibujar, sin tocar el resto de los eventos de Ajustes (evita que se
+// dupliquen los demás listeners de la pantalla).
+function wireQuitarColaboradorBtns(){
+  document.querySelectorAll('.quitarColaboradorBtn').forEach(b=>{
+    b.addEventListener('click', async ()=>{
+      if(!(await confirmarModal(`¿Quitarle el acceso a ${b.dataset.correo}? Ya no va a poder ver ni editar estos datos.`, {peligroso:true}))) return;
+      await quitarColaborador(b.dataset.correo);
+      document.getElementById('colaboradoresLista').innerHTML = await colaboradoresListaHTML();
+      wireQuitarColaboradorBtns();
+    });
+  });
+}
+
+async function colaboradoresListaHTML(){
+  const lista = await leerColaboradores();
+  if(lista.length === 0) return `<div class="note">Todavía no has compartido el acceso con nadie.</div>`;
+  return lista.map(correo => `
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 0; border-bottom:1px dashed var(--border);">
+      <span style="font-size:.85rem; word-break:break-all;">${correo}</span>
+      <button class="quitarColaboradorBtn" data-correo="${correo}" title="Quitar acceso" style="width:auto; padding:4px 10px; font-size:.72rem; background:var(--card2); color:var(--danger); border:1px solid var(--border);">Quitar</button>
+    </div>
+  `).join('');
+}
+
 async function continuarDespuesDeAuth(){
   document.getElementById('authScreen').style.display = 'none';
   await loadCliente();
@@ -5538,6 +5641,7 @@ async function cerrarSesion(){
   if(!(await confirmarModal(LANG==='en' ? 'Sign out?' : '¿Cerrar sesión?'))) return;
   try{ await firebase.auth().signOut(); }catch(e){}
   FIREBASE_UID = null;
+  FIREBASE_AUTH_UID = null;
   FIREBASE_DATOS = {};
   try{ localStorage.removeItem('modo_sin_cuenta'); }catch(e){}
   location.reload();
@@ -5549,21 +5653,30 @@ async function cerrarSesion(){
 async function borrarCuenta(){
   if(!FIREBASE_UID || !firebase.auth().currentUser) return;
   const email = firebase.auth().currentUser.email;
+  // Si estás viendo datos que te compartió otra persona, "borrar cuenta" NUNCA debe
+  // borrar SUS datos — solo tu propio inicio de sesión y tu acceso a ellos.
+  const esColaborador = FIREBASE_UID !== FIREBASE_AUTH_UID;
   const palabra = LANG==='en' ? 'DELETE' : 'BORRAR';
-  const escrito = prompt(LANG==='en'
-    ? `This will permanently delete your account (${email}) and ALL your cloud data. This cannot be undone.\n\nType ${palabra} to confirm:`
-    : `Esto borrará permanentemente tu cuenta (${email}) y TODOS tus datos en la nube. No se puede deshacer.\n\nEscribe ${palabra} para confirmar:`);
+  const mensaje = esColaborador
+    ? `Esto borrará tu cuenta (${email}) y tu acceso a los datos compartidos. Los datos de la otra persona NO se borran. No se puede deshacer.\n\nEscribe ${palabra} para confirmar:`
+    : `Esto borrará permanentemente tu cuenta (${email}) y TODOS tus datos en la nube. No se puede deshacer.\n\nEscribe ${palabra} para confirmar:`;
+  const escrito = prompt(mensaje);
   if(escrito !== palabra) return;
 
   try{
-    // Deja encolado el borrado de TODAS las carpetas de Cloudinary de este
-    // usuario (puede tener varios perfiles/propiedades) ANTES de borrar
-    // nada más — el robot lo procesa en su próxima corrida.
-    try{ await marcarCuentaCloudinariaParaBorrar(); }catch(e){ /* no debe bloquear el borrado del resto de la cuenta */ }
-    try{ await firebase.firestore().collection('usuarios').doc(FIREBASE_UID).delete(); }catch(e){ /* si falla, se sigue intentando borrar la cuenta igual */ }
+    if(esColaborador){
+      try{ await quitarColaborador(normalizarCorreo(email)); }catch(e){ /* si falla, se sigue intentando borrar la cuenta igual */ }
+    } else {
+      // Deja encolado el borrado de TODAS las carpetas de Cloudinary de este
+      // usuario (puede tener varios perfiles/propiedades) ANTES de borrar
+      // nada más — el robot lo procesa en su próxima corrida.
+      try{ await marcarCuentaCloudinariaParaBorrar(); }catch(e){ /* no debe bloquear el borrado del resto de la cuenta */ }
+      try{ await firebase.firestore().collection('usuarios').doc(FIREBASE_UID).delete(); }catch(e){ /* si falla, se sigue intentando borrar la cuenta igual */ }
+    }
     await firebase.auth().currentUser.delete();
     alert(LANG==='en' ? 'Your account and data were deleted.' : 'Tu cuenta y tus datos fueron borrados.');
     FIREBASE_UID = null;
+    FIREBASE_AUTH_UID = null;
     FIREBASE_DATOS = {};
     try{ localStorage.removeItem('modo_sin_cuenta'); }catch(e){}
     location.reload();
@@ -5886,7 +5999,8 @@ async function sincronizarNotificaciones(){
     try{ await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL); }catch(e){ console.error('No se pudo fijar la persistencia de sesión:', e); }
     firebase.auth().onAuthStateChanged(async (user)=>{
       if(user){
-        FIREBASE_UID = user.uid;
+        FIREBASE_AUTH_UID = user.uid;
+        FIREBASE_UID = await resolverUidEfectivo(user);
         await cargarDatosDeFirebase();
         await continuarDespuesDeAuth();
       } else {
