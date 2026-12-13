@@ -5512,13 +5512,17 @@ async function borrarCuenta(){
 // version.json que viene empaquetado en la app contra el que se publica junto con cada
 // APK nuevo en GitHub Releases.
 const APK_RELEASE_BASE = 'https://github.com/fernanbuko/registro-de-consumo-con-datos/releases/download/mobile-debug-latest';
+// La descarga del APK se deja en GitHub Releases (arriba), pero para revisar la
+// versión usamos raw.githubusercontent.com: a diferencia de la descarga de Releases,
+// esta sí permite fetch() desde dentro de la app (CORS) sin que falle en silencio.
+const VERSION_CHECK_URL = 'https://raw.githubusercontent.com/fernanbuko/registro-de-consumo-con-datos/actualizaciones/version.json';
 
 async function revisarActualizacionApp(){
   try{
     if(!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) return;
     const local = await (await fetch('version.json')).json();
     const buildLocal = Number(local && local.buildNumber) || 0;
-    const remotoRes = await fetch(`${APK_RELEASE_BASE}/version.json?t=${Date.now()}`, { cache: 'no-store' });
+    const remotoRes = await fetch(`${VERSION_CHECK_URL}?t=${Date.now()}`, { cache: 'no-store' });
     if(!remotoRes.ok) return;
     const remoto = await remotoRes.json();
     const buildRemoto = Number(remoto && remoto.buildNumber) || 0;

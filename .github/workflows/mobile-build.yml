@@ -69,6 +69,23 @@ jobs:
           name: registro-consumo-debug-apk
           path: mobile/android/app/build/outputs/apk/debug/RegistroConsumoElectrico.apk
 
+      - name: Publicar version.json en la rama "actualizaciones" (se lee vía raw.githubusercontent.com, que sí permite fetch() desde la app sin problemas de CORS; la descarga de GitHub Releases no lo permite)
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          rm -rf /tmp/rama-actualizaciones
+          git worktree add /tmp/rama-actualizaciones ${{ github.sha }}
+          cd /tmp/rama-actualizaciones
+          git checkout --orphan actualizaciones
+          git rm -rf . > /dev/null
+          cp "${GITHUB_WORKSPACE}/mobile/www/version.json" version.json
+          git add version.json
+          git commit -m "Actualizar version.json (build ${{ github.run_number }})"
+          git push --force origin actualizaciones
+          cd "${GITHUB_WORKSPACE}/mobile"
+          git worktree remove /tmp/rama-actualizaciones --force
+
       - name: Publicar el APK como GitHub Release (descargable desde el celular)
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         env:
