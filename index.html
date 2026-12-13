@@ -3005,7 +3005,7 @@ async function renderContent(){
     if(currentTab==="Ajustes"){ el.innerHTML = await ajustesHTML(); attachAjustesEvents(); return; }
     if(currentTab==="Resumen Anual"){ el.innerHTML = await resumenHTML(currentYear); attachDiasPendientesEvents(); return; }
     if(currentTab==="Tarifa Eléctrica"){ el.innerHTML = tarifaHTML(); return; }
-    if(currentTab==="Facturas"){ el.innerHTML = await facturasHTML(currentYear); return; }
+    if(currentTab==="Facturas"){ el.innerHTML = await facturasHTML(currentYear); attachFacturasEvents(); return; }
     if(currentTab==="Gráficas"){
       if(graficasEstado.year === null){
         const activo = await encontrarMesActivo();
@@ -3748,8 +3748,9 @@ async function facturasHTML(year){
     }
     const lectIniTxt = lectIni!==undefined&&lectIni!==null ? lectIni.toFixed(2) : "-";
     const lectFinTxt = lectFin!==undefined&&lectFin!==null ? lectFin.toFixed(2) : "-";
+    const ocultoPorFiltro = historialMesFiltro !== 'todos' && historialMesFiltro !== mes;
     rows += `
-    <div class="mes-item">
+    <div class="mes-item" data-item-mes="${mes}" ${ocultoPorFiltro ? 'style="display:none;"' : ''}>
       <div class="mes-top">
         <button class="mes-nombre" onclick="irAMesDesdeResumen(${year}, '${mes}')">${mesLabel(mes)}</button>
         <span class="mes-total">${money(totalFactura)}</span>
@@ -3812,7 +3813,16 @@ async function facturasHTML(year){
     <div style="display:flex; flex-wrap:wrap; gap:6px;">${chipsPendientesHTML}</div>
   </div>
   <div class="card">
-    <h2>📋 ${LANG==='en'?'Invoice History':'Historial de Planillas'} — ${year}</h2>
+    <h2>📋 ${LANG==='en'?'Invoice History':'Historial de Planillas'}</h2>
+    <div style="display:flex; gap:8px; margin-bottom:4px;">
+      <select id="historialAnioSelect" style="width:100%;">
+        ${YEARS.map(y=>`<option value="${y}" ${y===year?'selected':''}>${y}</option>`).join('')}
+      </select>
+      <select id="historialMesSelect" style="width:100%;">
+        <option value="todos" ${historialMesFiltro==='todos'?'selected':''}>${LANG==='en'?'All months':'Todos los meses'}</option>
+        ${MESES.map(m=>`<option value="${m}" ${historialMesFiltro===m?'selected':''}>${mesLabel(m)}</option>`).join('')}
+      </select>
+    </div>
     ${rows}
     <div class="note" style="margin-top:10px;">Para los meses con factura real, los días y el periodo vienen de la factura (fecha desde/hasta). Para los meses estimados, se calculan con un ciclo de 30 días encadenado desde el fin del último mes facturado (o desde la fecha de corte que hayas ajustado). Esta pantalla se auto-corrige sola cada vez que la abres, por si algún mes había quedado con una fecha de inicio desincronizada del corte del mes anterior.</div>
     <div class="kv totalrow" style="margin-top:10px;"><span>${LANG==='en'?'Total real billed':'Total facturado real'}</span><span class="v">${money(totalReal)}</span></div>
@@ -3825,6 +3835,8 @@ async function facturasHTML(year){
 // ---- Pestaña Gráficas: un solo gráfico con selector Semana/Mes/Año, selector de
 // periodo y un interruptor Consumo (kWh) / Dólares ($), igual al diseño de referencia.
 let graficasEstado = { granularidad: 'mes', unidad: 'kwh', year: null, mes: null };
+// Filtro de mes para el Historial de Planillas (pestaña Facturas) — 'todos' muestra los 12 meses.
+let historialMesFiltro = 'todos';
 
 // Calcula, para un mes dado, su consumo en kWh y su valor en dólares (real si ya está
 // facturado —histórico o factura manual—, o la proyección del Simulador si el mes
@@ -4022,6 +4034,27 @@ async function refrescarGraficas(){
   el.innerHTML = await graficasHTML();
   attachGraficasEvents();
   await dibujarGraficasChart();
+}
+
+// Conecta los selectores de Año/Mes del Historial de Planillas (pestaña Facturas).
+// El de año navega de verdad (necesita recalcular los 12 meses de ese otro año);
+// el de mes solo oculta/muestra tarjetas ya renderizadas, sin volver a pedir datos.
+function attachFacturasEvents(){
+  const anioSel = document.getElementById('historialAnioSelect');
+  if(anioSel){
+    anioSel.addEventListener('change', ()=>{
+      navegarA('Facturas', parseInt(anioSel.value, 10));
+    });
+  }
+  const mesSel = document.getElementById('historialMesSelect');
+  if(mesSel){
+    mesSel.addEventListener('change', ()=>{
+      historialMesFiltro = mesSel.value;
+      document.querySelectorAll('.mes-item[data-item-mes]').forEach(el=>{
+        el.style.display = (historialMesFiltro === 'todos' || el.dataset.itemMes === historialMesFiltro) ? '' : 'none';
+      });
+    });
+  }
 }
 
 function attachGraficasEvents(){
