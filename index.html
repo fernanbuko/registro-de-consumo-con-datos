@@ -594,6 +594,7 @@ const diaSemana = iso => {
 function confirmarModal(mensaje, opciones = {}){
   return new Promise(resolve => {
     const overlay = document.createElement('div');
+    overlay.className = 'app-modal-overlay';
     overlay.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:9999; display:flex; align-items:center; justify-content:center; padding:20px;';
     const box = document.createElement('div');
     box.style.cssText = 'background:var(--card); border:1px solid var(--border); border-radius:var(--radius-lg, 16px); padding:20px; max-width:380px; width:100%; box-shadow:var(--shadow-md, 0 16px 32px -18px rgba(0,0,0,.5));';
@@ -2655,7 +2656,10 @@ async function manejarBottomNav(key){
     setTimeout(()=>{
       const hoyFoco = todayISO();
       const inp = document.querySelector(`.lect-input[data-fecha="${hoyFoco}"]`);
-      if(inp){ inp.scrollIntoView({behavior:'smooth', block:'center'}); inp.focus(); }
+      // Si hoy ya tiene una lectura guardada, no tiene sentido saltar hasta ahí
+      // cada vez que tocas "Registrar" — se deja la vista arriba del todo, como
+      // cuando entras al mes desde cualquier otro lado.
+      if(inp && !inp.classList.contains('hasvalue')){ inp.scrollIntoView({behavior:'smooth', block:'center'}); inp.focus(); }
     }, 0);
   } else if(key === 'graficas'){
     const activo = await encontrarMesActivo();
@@ -2683,6 +2687,56 @@ function actualizarBottomNav(){
     b.classList.toggle('active', b.dataset.bn === key);
   });
 }
+
+// Navegación por gestos: deslizar desde el borde izquierdo o derecho de la pantalla
+// cambia de pestaña, en el mismo orden que la barra inferior (Inicio ⇄ Registrar ⇄
+// Gráficas ⇄ Facturas ⇄ Perfil). Solo se activa si el toque EMPIEZA muy cerca del
+// borde, para no chocar con cosas que ya se deslizan horizontalmente adentro de la
+// app (flechas de mes, chips, selects, etc).
+const BOTTOM_NAV_ORDEN = ['inicio','registrar','graficas','facturas','perfil'];
+const SWIPE_EDGE_PX = 28;
+const SWIPE_MIN_DELTA = 60;
+let swipeStartX = null, swipeStartY = null, swipeDesdeBorde = false;
+function bottomNavKeyActual(){
+  if(currentTab === 'Resumen Anual') return 'inicio';
+  if(currentTab === 'Ajustes') return 'perfil';
+  if(currentTab === 'Gráficas') return 'graficas';
+  if(currentTab === 'Facturas') return 'facturas';
+  if(MESES.includes(currentTab)) return 'registrar';
+  return null;
+}
+function hayModalAbierto(){
+  if(document.querySelector('.app-modal-overlay')) return true;
+  const ids = ['drawerOverlay', 'searchOverlay', 'fotoModalOverlay'];
+  return ids.some(id => {
+    const el = document.getElementById(id);
+    return el && getComputedStyle(el).display !== 'none';
+  });
+}
+document.addEventListener('touchstart', (e)=>{
+  if(e.touches.length !== 1){ swipeStartX = null; return; }
+  const mainWrap = document.getElementById('mainWrap');
+  if(!mainWrap || mainWrap.style.display === 'none' || hayModalAbierto()){ swipeStartX = null; return; }
+  const t = e.touches[0];
+  swipeStartX = t.clientX;
+  swipeStartY = t.clientY;
+  swipeDesdeBorde = swipeStartX <= SWIPE_EDGE_PX || swipeStartX >= window.innerWidth - SWIPE_EDGE_PX;
+}, {passive:true});
+document.addEventListener('touchend', (e)=>{
+  if(swipeStartX === null || !swipeDesdeBorde) return;
+  const t = e.changedTouches[0];
+  const deltaX = t.clientX - swipeStartX;
+  const deltaY = t.clientY - swipeStartY;
+  swipeStartX = null;
+  if(Math.abs(deltaX) < SWIPE_MIN_DELTA || Math.abs(deltaX) < Math.abs(deltaY) * 1.5) return;
+  const key = bottomNavKeyActual();
+  if(!key) return;
+  const idx = BOTTOM_NAV_ORDEN.indexOf(key);
+  if(idx === -1) return;
+  const nextIdx = idx + (deltaX < 0 ? 1 : -1);
+  if(nextIdx < 0 || nextIdx >= BOTTOM_NAV_ORDEN.length) return;
+  manejarBottomNav(BOTTOM_NAV_ORDEN[nextIdx]);
+}, {passive:true});
 
 function renderYearTabs(){
   const y = document.getElementById('yearTabs');
