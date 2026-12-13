@@ -3659,8 +3659,8 @@ async function resumenChart(year){
     const ctx = document.getElementById('resumenChart');
     charts['resumenChart'] = new Chart(ctx, {
       type:'bar',
-      data:{labels, datasets:[{label:'kWh', data, backgroundColor:'#4f8ff0', borderRadius:4}]},
-      options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{ x:{ticks:{color:'#93a3b8'}, grid:{display:false}}, y:{ticks:{color:'#93a3b8'}, grid:{color:'#2a3849'}} } }
+      data:{labels, datasets:[{label:'kWh', data, backgroundColor:'#ff8a3d', borderRadius:4}]},
+      options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{ x:{ticks:{color:'#8a94a6'}, grid:{display:false}}, y:{ticks:{color:'#8a94a6'}, grid:{color:'#232c3a'}} } }
     });
     destroyChart('comparacionChart');
     const compCtx = document.getElementById('comparacionChart');
@@ -3668,10 +3668,10 @@ async function resumenChart(year){
       charts['comparacionChart'] = new Chart(compCtx, {
         type:'bar',
         data:{ labels: compLabels, datasets:[
-          {label:'Real / Ingresado', data: compReal, backgroundColor:'#4f8ff0'},
-          {label:'Estimado (Simulador)', data: compEst, backgroundColor:'#7bd88f'}
+          {label:'Real / Ingresado', data: compReal, backgroundColor:'#ff8a3d'},
+          {label:'Estimado (Simulador)', data: compEst, backgroundColor:'#34d399'}
         ]},
-        options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:true, labels:{color:'#93a3b8'}}}, scales:{ x:{ticks:{color:'#93a3b8'}, grid:{display:false}}, y:{ticks:{color:'#93a3b8'}, grid:{color:'#2a3849'}} } }
+        options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:true, labels:{color:'#8a94a6'}}}, scales:{ x:{ticks:{color:'#8a94a6'}, grid:{display:false}}, y:{ticks:{color:'#8a94a6'}, grid:{color:'#232c3a'}} } }
       });
     }
 
@@ -3679,7 +3679,7 @@ async function resumenChart(year){
     const yoyCtx = document.getElementById('yearOverYearChart');
     if(yoyCtx && YEARS.length > 1){
       const yoyLabels = MESES.map(m => mesLabel(m).slice(0,3));
-      const palette = ['#4f8ff0','#7bd88f','#f0716f','#e8b169','#a78bfa','#38bdf8'];
+      const palette = ['#ff8a3d','#34d399','#f2545b','#e8b169','#a78bfa','#6ea8fe'];
       const todosPorAnio = await Promise.all(
         YEARS.map(y => Promise.all(MESES.map(mes => computeMonth(y, mes))))
       );
@@ -3695,7 +3695,7 @@ async function resumenChart(year){
       charts['yearOverYearChart'] = new Chart(yoyCtx, {
         type:'bar',
         data:{ labels: yoyLabels, datasets },
-        options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:true, labels:{color:'#93a3b8'}}}, scales:{ x:{ticks:{color:'#93a3b8'}, grid:{display:false}}, y:{ticks:{color:'#93a3b8'}, grid:{color:'#2a3849'}} } }
+        options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:true, labels:{color:'#8a94a6'}}}, scales:{ x:{ticks:{color:'#8a94a6'}, grid:{display:false}}, y:{ticks:{color:'#8a94a6'}, grid:{color:'#232c3a'}} } }
       });
     }
   } catch(err){
@@ -3935,8 +3935,48 @@ async function buildStatsSections(year, mes){
   const faltaHoyHTML = faltaHoy ? `<div class="estado pend" style="margin-top:10px;">📅 Todavía no has ingresado la lectura de hoy (${fmtDate(hoy)}). ¡No dejes que se te acumule!</div>` : "";
   const calendarHTML = buildCalendarHTML(c, analisis);
 
+  // Tarjeta "hero" con el consumo acumulado del mes y su tendencia vs. el mes
+  // anterior (misma cantidad de días) — puramente visual, no agrega estado nuevo.
+  let tendenciaHeroHTML = "";
+  if(comparacionMes && comparacionMes.prevConsumo > 0){
+    const diff = ((c.consumoIngresado - comparacionMes.prevConsumo) / comparacionMes.prevConsumo) * 100;
+    const subiendo = diff > 0;
+    tendenciaHeroHTML = `
+    <div style="display:flex; align-items:center; gap:6px; margin-top:8px;">
+      <span style="font-size:.8rem; font-weight:700; color:${Math.abs(diff)<5 ? 'var(--sub)' : (subiendo ? 'var(--danger)' : 'var(--ok)')};">
+        ${Math.abs(diff)<5 ? '➡️' : (subiendo ? '📈' : '📉')} ${Math.abs(diff).toFixed(0)}% ${subiendo ? 'más' : 'menos'} que ${mesLabel(comparacionMes.prevRef.mes)} a esta altura
+      </span>
+    </div>`;
+  }
+  const heroHTML = `
+    <div style="position:absolute; top:-50px; right:-30px; width:170px; height:170px; border-radius:50%; background:radial-gradient(circle, rgba(255,138,61,.2), transparent 70%); pointer-events:none;"></div>
+    <div style="position:relative;">
+      <div style="font-size:.7rem; color:var(--sub); font-weight:700; letter-spacing:.04em; text-transform:uppercase;">Consumo acumulado</div>
+      <div style="display:flex; align-items:baseline; gap:8px; margin-top:6px;">
+        <span style="font-size:2.3rem; font-weight:700; font-family:var(--font-display); color:var(--text);">${c.consumoIngresado.toFixed(0)}</span>
+        <span style="font-size:.9rem; color:var(--sub); font-weight:600;">kWh</span>
+      </div>
+      ${tendenciaHeroHTML}
+      <div style="height:1px; background:var(--border); margin:16px 0 12px;"></div>
+      <div style="display:flex; justify-content:space-between; gap:8px;">
+        <div>
+          <div style="font-size:.66rem; color:var(--sub); margin-bottom:2px;">Días con dato</div>
+          <div style="font-size:.92rem; font-weight:700; font-family:var(--font-display);">${analisis.diasTranscurridos} / ${analisis.diasTotalesPeriodo}</div>
+        </div>
+        <div>
+          <div style="font-size:.66rem; color:var(--sub); margin-bottom:2px;">Promedio/día</div>
+          <div style="font-size:.92rem; font-weight:700; font-family:var(--font-display);">${kwh(analisis.promedio)}</div>
+        </div>
+        <div>
+          <div style="font-size:.66rem; color:var(--sub); margin-bottom:2px;">Proyección mes</div>
+          <div style="font-size:.92rem; font-weight:700; font-family:var(--font-display); color:var(--accent);">${kwh(analisis.proyeccionConsumo)}</div>
+        </div>
+      </div>
+    </div>
+  `;
+
   const facturaFoto = await loadFacturaFoto(year, mes);
-  return {c, hist, manual, subsidioExtra, meta, lecturaSimple, analisis, comparacionMes, tieneFacturaManual, verifHTML, realHTML, simHTML, simpleHTML, proyeccionHTML, hoy, faltaHoy, faltaHoyHTML, calendarHTML, facturaFoto};
+  return {c, hist, manual, subsidioExtra, meta, lecturaSimple, analisis, comparacionMes, tieneFacturaManual, verifHTML, realHTML, simHTML, simpleHTML, proyeccionHTML, heroHTML, hoy, faltaHoy, faltaHoyHTML, calendarHTML, facturaFoto};
 }
 
 // Vuelve a calcular y refrescar SOLO las tarjetas de Verificación, Facturación/Simulador
@@ -3951,7 +3991,8 @@ async function actualizarStatsEnVivo(year, mes){
   const calendarCard = document.getElementById('calendarCard');
   const faltaHoyBanner = document.getElementById('faltaHoyBanner');
   const simpleCard = document.getElementById('simpleCard');
-  if(!verifCard && !realCard && !simCard && !proyeccionCard && !calendarCard && !faltaHoyBanner && !simpleCard) return; // no estamos viendo este mes
+  const heroCard = document.getElementById('heroCard');
+  if(!verifCard && !realCard && !simCard && !proyeccionCard && !calendarCard && !faltaHoyBanner && !simpleCard && !heroCard) return; // no estamos viendo este mes
 
   const s = await buildStatsSections(year, mes);
   if(verifCard) verifCard.innerHTML = s.verifHTML;
@@ -3962,6 +4003,7 @@ async function actualizarStatsEnVivo(year, mes){
   if(calendarCard) calendarCard.innerHTML = s.calendarHTML;
   if(faltaHoyBanner) faltaHoyBanner.innerHTML = s.faltaHoyHTML;
   if(simpleCard) simpleCard.innerHTML = s.simpleHTML;
+  if(heroCard) heroCard.innerHTML = s.heroHTML;
 
   attachStatsCardEvents(year, mes);
 }
@@ -4064,6 +4106,8 @@ async function monthHTML(year, mes){
     `;
   }
 
+  const heroCardHTML = `<div class="card" id="heroCard" style="background:linear-gradient(150deg, var(--card2) 0%, var(--card) 70%); position:relative; overflow:hidden;">${s.heroHTML}</div>`;
+
   return `
   <div class="card">
     <h2 style="margin-bottom:6px;">${LANG==='en'?'Client Info':'Ficha del Cliente'}</h2>
@@ -4087,6 +4131,7 @@ async function monthHTML(year, mes){
     </div>
     <div id="faltaHoyBanner">${s.faltaHoyHTML}</div>
   </div>
+  ${heroCardHTML}
   ${pagoHTML}
   <div class="card">
     ${!hist ? `
@@ -4529,8 +4574,8 @@ async function monthChart(year, mes){
   try{
     charts['monthChart'] = new Chart(ctx, {
       type:'bar',
-      data:{ labels:c.rows.map(r=>{ if(!r.fecha) return ""; const [y,m,d]=r.fecha.split("-"); return DATE_FORMAT==="mdy" ? `${m}/${d}` : `${d}/${m}`; }), datasets:[{label:'kWh', data:c.rows.map(r=>r.consumo), backgroundColor:'#4f8ff0', borderRadius:3}] },
-      options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{ x:{ticks:{color:'#93a3b8', font:{size:9}}, grid:{display:false}}, y:{ticks:{color:'#93a3b8'}, grid:{color:'#2a3849'}} } }
+      data:{ labels:c.rows.map(r=>{ if(!r.fecha) return ""; const [y,m,d]=r.fecha.split("-"); return DATE_FORMAT==="mdy" ? `${m}/${d}` : `${d}/${m}`; }), datasets:[{label:'kWh', data:c.rows.map(r=>r.consumo), backgroundColor:'#ff8a3d', borderRadius:3}] },
+      options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{ x:{ticks:{color:'#8a94a6', font:{size:9}}, grid:{display:false}}, y:{ticks:{color:'#8a94a6'}, grid:{color:'#232c3a'}} } }
     });
   } catch(err){
     console.error('No se pudo dibujar la gráfica del mes (¿sin conexión a internet para cargar Chart.js?):', err);
