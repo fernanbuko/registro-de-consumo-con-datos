@@ -2,6 +2,8 @@ name: Mobile build (Registro de Consumo Eléctrico)
 
 on:
   push:
+    branches:
+      - "main"
     paths:
       - "mobile/**"
       - ".github/workflows/mobile-build.yml"
@@ -10,6 +12,13 @@ on:
       - "sw.js"
       - "icons/**"
   workflow_dispatch:
+
+# Si se suben dos commits seguidos antes de que termine el build del primero, se
+# cancela ese build viejo en vez de dejar que publique su versión (más vieja) después
+# del nuevo — así la app nunca ve "una versión nueva" que en realidad es más vieja.
+concurrency:
+  group: mobile-build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   android:
