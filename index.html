@@ -111,6 +111,18 @@
   .totalrow{border-top:2px solid var(--border); margin-top:6px; padding-top:8px; font-weight:700;}
   .badge{display:inline-block; font-size:.68rem; padding:3px 9px; border-radius:20px; background:var(--card2); color:var(--sub); border:1px solid var(--border); font-weight:600;}
   .note{font-size:.72rem; color:var(--sub); margin-top:6px; line-height:1.45;}
+  .mes-item{padding:12px 0; border-bottom:1px dashed var(--border);}
+  .mes-item:last-child{border-bottom:none; padding-bottom:0;}
+  .mes-item:first-child{padding-top:0;}
+  .mes-top{display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-bottom:4px;}
+  .mes-nombre{font-family:var(--font-display); font-size:1rem; font-weight:700; background:none; border:none; color:var(--text); text-decoration:underline; cursor:pointer; padding:0;}
+  .mes-total{font-family:var(--font-display); font-size:1.02rem; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap;}
+  .mes-sub{font-size:.76rem; color:var(--sub); margin-bottom:6px;}
+  .mes-datos{font-size:.78rem; color:var(--sub); margin-bottom:8px;}
+  .mes-datos b{color:var(--text); font-weight:600; font-variant-numeric:tabular-nums;}
+  .mes-bottom{display:flex; justify-content:space-between; align-items:center; gap:8px;}
+  .mes-estado{font-size:.78rem; color:var(--sub);}
+  .mes-pago{display:flex; align-items:center; gap:8px; font-size:.82rem; font-weight:600;}
   canvas{max-height:200px;}
   .daysbox{border:1px solid var(--border); border-radius:var(--radius-sm); padding:4px 8px;}
   .cols2{display:grid; grid-template-columns:1fr 1fr; gap:14px;}
@@ -3731,22 +3743,24 @@ async function facturasHTML(year){
       pagoCelda = `<span style="color:${estadoPago.color};">${estadoPago.texto} ${estadoPago.icon}</span>`;
       const facturaFotoMes = todosFacturaFoto[mi];
       descargaCelda = facturaFotoMes
-        ? `<button onclick="verFacturaSubidaDesdeResumen(${year}, '${mes}')" title="${LANG==='en'?'View uploaded invoice':'Ver factura subida'}" style="width:auto; padding:4px 8px; background:none; border:1px solid var(--border); color:var(--accent); border-radius:6px; cursor:pointer; font-size:.95rem;">📄</button>`
-        : `<button onclick="generarReportePDFParaMes(${year}, '${mes}')" title="${LANG==='en'?'No invoice uploaded — show computed report':'Sin factura subida — ver reporte calculado'}" style="width:auto; padding:4px 8px; background:none; border:1px solid var(--border); color:var(--sub); border-radius:6px; cursor:pointer; font-size:.95rem;">📄</button>`;
+        ? `<button class="pdfbtn" onclick="verFacturaSubidaDesdeResumen(${year}, '${mes}')" title="${LANG==='en'?'View uploaded invoice':'Ver factura subida'}" style="color:var(--accent);">📄</button>`
+        : `<button class="pdfbtn" onclick="generarReportePDFParaMes(${year}, '${mes}')" title="${LANG==='en'?'No invoice uploaded — show computed report':'Sin factura subida — ver reporte calculado'}" style="color:var(--sub);">📄</button>`;
     }
-    rows += `<tr>
-      <td><button onclick="irAMesDesdeResumen(${year}, '${mes}')" style="background:none; border:none; padding:0; margin:0; color:inherit; text-decoration:underline; cursor:pointer; font:inherit; text-align:left;">${mesLabel(mes)}</button></td>
-      <td>${fmtDate(desde)} a ${fmtDate(hasta)}</td>
-      <td>${dias}</td>
-      <td>${lectIni!==undefined&&lectIni!==null ? lectIni.toFixed(2) : "-"}</td>
-      <td>${lectFin!==undefined&&lectFin!==null ? lectFin.toFixed(2) : "-"}</td>
-      <td>${kwh(consumoReal)}</td>
-      <td><span class="badge">${origen}</span></td>
-      <td>${money(totalFactura)}</td>
-      <td>${estado}</td>
-      <td>${pagoCelda}</td>
-      <td style="text-align:center;">${descargaCelda}</td>
-    </tr>`;
+    const lectIniTxt = lectIni!==undefined&&lectIni!==null ? lectIni.toFixed(2) : "-";
+    const lectFinTxt = lectFin!==undefined&&lectFin!==null ? lectFin.toFixed(2) : "-";
+    rows += `
+    <div class="mes-item">
+      <div class="mes-top">
+        <button class="mes-nombre" onclick="irAMesDesdeResumen(${year}, '${mes}')">${mesLabel(mes)}</button>
+        <span class="mes-total">${money(totalFactura)}</span>
+      </div>
+      <div class="mes-sub">${fmtDate(desde)} a ${fmtDate(hasta)} · ${dias} días · <span class="badge">${origen}</span></div>
+      <div class="mes-datos">${t('lect_ini')}/${t('lect_fin')}: <b>${lectIniTxt} → ${lectFinTxt}</b> &nbsp;·&nbsp; ${t('consumo')}: <b>${kwh(consumoReal)}</b></div>
+      <div class="mes-bottom">
+        <span class="mes-estado">${estado}</span>
+        <span class="mes-pago">${pagoCelda}${descargaCelda!=="-" ? descargaCelda : ""}</span>
+      </div>
+    </div>`;
   }
   const hayVencidos = pagosPendientes.some(p => p.vencido);
   const pagosCardHTML = `
@@ -3799,13 +3813,8 @@ async function facturasHTML(year){
   </div>
   <div class="card">
     <h2>${t('tab_resumen')} ${year}</h2>
-    <div style="overflow-x:auto;">
-    <table>
-      <tr><th>${LANG==='en'?'Month':'Mes'}</th><th>Periodo</th><th>Días</th><th>${t('lect_ini')}</th><th>${t('lect_fin')}</th><th>${t('consumo')}</th><th>${t('origen')}</th><th>${t('total_factura')}</th><th>${t('estado')}</th><th>${LANG==='en'?'Payment':'Pago'}</th><th>PDF</th></tr>
-      ${rows}
-    </table>
-    </div>
-    <div class="note">Para los meses con factura real, los días y el periodo vienen de la factura (fecha desde/hasta). Para los meses estimados, se calculan con un ciclo de 30 días encadenado desde el fin del último mes facturado (o desde la fecha de corte que hayas ajustado). Esta pantalla se auto-corrige sola cada vez que la abres, por si algún mes había quedado con una fecha de inicio desincronizada del corte del mes anterior.</div>
+    ${rows}
+    <div class="note" style="margin-top:10px;">Para los meses con factura real, los días y el periodo vienen de la factura (fecha desde/hasta). Para los meses estimados, se calculan con un ciclo de 30 días encadenado desde el fin del último mes facturado (o desde la fecha de corte que hayas ajustado). Esta pantalla se auto-corrige sola cada vez que la abres, por si algún mes había quedado con una fecha de inicio desincronizada del corte del mes anterior.</div>
     <div class="kv totalrow" style="margin-top:10px;"><span>${LANG==='en'?'Total real billed':'Total facturado real'}</span><span class="v">${money(totalReal)}</span></div>
     <div class="kv totalrow"><span>Total de días calculados (los 12 meses de ${year})</span><span class="v">${totalDias} días</span></div>
     <div class="note">Este total de días no da 365 por dos razones normales: (1) cada mes resta el día de arranque, que no genera consumo propio; y (2) los periodos siguen tus ciclos reales de facturación, no el año calendario — por eso el año "${year}" en esta app empieza y termina unos días antes/después del 1 de enero y 31 de diciembre.</div>
