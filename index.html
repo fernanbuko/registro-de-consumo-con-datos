@@ -2185,7 +2185,10 @@ const REPORTE_CSS = `
     .cliente-box .fila{display:flex; justify-content:space-between; padding:2px 0; border-bottom:1px dotted #ddd;}
     .cliente-box .fila span:first-child{color:#666;}
     .cliente-box .fila span:last-child{font-weight:bold;}
-    @media print{ .factura-pagina-break{ page-break-before: always; } }
+    @media print{
+      .factura-pagina-break{ page-break-before: always; break-before: page; }
+      h2, h3, .report-subheading{ page-break-after: avoid; break-after: avoid-page; }
+    }
 `;
 const CHARTJS_CDN = "https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js";
 
@@ -2263,10 +2266,10 @@ async function construirReportePDF(){
         </div>`;
       html += `<table><tr><th></th><th>Detalle de Facturación</th></tr></table>`;
       html += d.detalleFactura || '<div class="small">Sin factura real todavía.</div>';
-      html += `<div class="small" style="margin-top:10px; font-weight:bold;">Simulador con Tarifa Referencial</div>`;
+      html += `<div class="small report-subheading" style="margin-top:10px; font-weight:bold;">Simulador con Tarifa Referencial</div>`;
       html += d.detalleSimulador || '<div class="small">Sin datos suficientes.</div>';
       if(d.filled.length){
-        html += `<div class="small" style="margin-top:10px; font-weight:bold;">Lecturas registradas</div>`;
+        html += `<div class="small report-subheading" style="margin-top:10px; font-weight:bold;">Lecturas registradas</div>`;
         if(d.analisis.fechasInusuales.length){
           html += `<div class="small" style="color:#b45309; font-weight:bold;">⚠️ Días con consumo inusualmente alto (más de 50% sobre el promedio del mes): ${d.analisis.fechasInusuales.map(fmtDate).join(", ")}</div>`;
         }
@@ -2279,7 +2282,7 @@ async function construirReportePDF(){
       }
 
       if(facturaFoto){
-        html += `<div class="small" style="margin-top:10px; font-weight:bold;">Factura Adjunta</div>`;
+        html += `<div class="small report-subheading" style="margin-top:10px; font-weight:bold;">Factura Adjunta</div>`;
         if(facturaFoto.tipo === 'image'){
           html += `<img src="${facturaFoto.url}" style="max-width:100%; max-height:500px; margin-top:6px; border:1px solid #ccc; border-radius:6px;">`;
         } else {
