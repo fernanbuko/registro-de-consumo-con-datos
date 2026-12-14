@@ -2409,15 +2409,34 @@ async function construirReporteMes(year, mes){
 // "atrás" no quedaba a dónde volver y se cerraba toda la app. Por eso dentro del APK
 // se abre en el navegador del sistema (pestaña aparte, con su propio botón "atrás")
 // en vez de en el propio WebView de la app.
-function abrirReporteHTML(html){
+async function abrirReporteHTML(html){
   const conAutoprint = html.replace('</body></html>', '<script>window.addEventListener("load",function(){try{window.print();}catch(e){}});</scr' + 'ipt></body></html>');
   const esNativo = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
   if(esNativo && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser){
-    const bytes = new TextEncoder().encode(conAutoprint);
-    let binario = '';
-    bytes.forEach(b => binario += String.fromCharCode(b));
-    const dataUrl = 'data:text/html;base64,' + btoa(binario);
-    window.Capacitor.Plugins.Browser.open({ url: dataUrl });
+    try{
+      // El reporte completo (todos los años) puede pesar bastante más que el de un
+      // solo mes — pasarlo directo como URL "data:" para abrirlo en el navegador del
+      // sistema falla en silencio cuando pesa demasiado (Android limita cuánto se
+      // puede mandar de un proceso a otro en una sola vez). Por eso primero se guarda
+      // como archivo temporal del celular (sin ese límite) y se abre desde ahí.
+      if(window.Capacitor.Plugins.Filesystem){
+        const nombreArchivo = `reporte_${Date.now()}.html`;
+        const archivo = await window.Capacitor.Plugins.Filesystem.writeFile({
+          path: nombreArchivo, data: conAutoprint, directory: 'CACHE', encoding: 'utf8'
+        });
+        const url = window.Capacitor.convertFileSrc(archivo.uri);
+        await window.Capacitor.Plugins.Browser.open({ url });
+        return;
+      }
+      const bytes = new TextEncoder().encode(conAutoprint);
+      let binario = '';
+      bytes.forEach(b => binario += String.fromCharCode(b));
+      const dataUrl = 'data:text/html;base64,' + btoa(binario);
+      await window.Capacitor.Plugins.Browser.open({ url: dataUrl });
+    }catch(e){
+      console.error('No se pudo abrir el reporte:', e);
+      alert(LANG==='en' ? 'Could not open the report. Please try again.' : 'No se pudo abrir el reporte. Intenta de nuevo.');
+    }
     return;
   }
   const w = window.open('', '_blank');
@@ -2431,14 +2450,14 @@ async function generarReportePDF(){
   const esMes = MESES.includes(currentTab);
   if(esMes){ await generarReportePDFParaMes(currentYear, currentTab); return; }
   const html = await construirReportePDF();
-  abrirReporteHTML(html);
+  await abrirReporteHTML(html);
 }
 
 // Igual que generarReportePDF(), pero para un mes específico sin depender de qué
 // pestaña esté abierta — se usa desde el Historial de Planillas Emitidas en Facturas.
 async function generarReportePDFParaMes(year, mes){
   const html = await construirReporteMes(year, mes);
-  abrirReporteHTML(html);
+  await abrirReporteHTML(html);
 }
 
 async function computeMonth(year, mes){
