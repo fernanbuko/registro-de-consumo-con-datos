@@ -83,6 +83,15 @@
   }
   .card h2{font-family:var(--font-display); font-size:1.02rem; font-weight:700; margin:0 0 10px 0; color:var(--text); letter-spacing:-.005em;}
   .card h3{font-size:.85rem; margin:14px 0 8px 0; color:var(--sub); text-transform:uppercase; letter-spacing:.05em; font-weight:700;}
+  /* Secciones desplegables de Ajustes: un <summary> hace de encabezado clicable y
+     el resto de la tarjeta se oculta hasta que se despliega, para no tener que
+     desplazarse tanto para llegar a la siguiente sección. */
+  .acc-head{list-style:none; cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:10px;}
+  .acc-head::-webkit-details-marker{display:none;}
+  .acc-head h2{margin:0;}
+  .acc-chev{font-size:.8rem; color:var(--sub); transition:transform .15s ease; flex:0 0 auto;}
+  details[open] > .acc-head .acc-chev{transform:rotate(90deg);}
+  .acc-body{margin-top:12px;}
   table{width:100%; border-collapse:collapse; font-size:.82rem;}
   th, td{text-align:left; padding:7px 5px; border-bottom:1px solid var(--border); font-variant-numeric:tabular-nums;}
   th{color:var(--sub); font-weight:700; font-size:.7rem; text-transform:uppercase; letter-spacing:.03em;}
@@ -3202,7 +3211,9 @@ async function ajustesHTML(){
   return `
   ${perfilCardHTML}
   <div class="card" id="datosClienteCard">
-    <h2>${LANG==='en' ? 'Client Data' : 'Datos del Cliente'}</h2>
+  <details ${(MODO_INVITADO || !datosClienteCompletos()) ? 'open' : ''}>
+    <summary class="acc-head"><h2>${LANG==='en' ? 'Client Data' : 'Datos del Cliente'}</h2><span class="acc-chev">▶</span></summary>
+    <div class="acc-body">
     <div class="note" style="margin-bottom:12px;">${LANG==='en' ? "This information appears on your PDF/Excel reports." : "Esta información aparece en tus reportes de PDF/Excel."}</div>
     ${!MODO_INVITADO && !datosClienteCompletos() ? `<div class="estado pend" style="margin-bottom:12px;">🔒 ${LANG==='en' ? "Complete these fields to unlock the rest of the app." : "Completa estos campos para desbloquear el resto de la app."}</div>` : ""}
 
@@ -3260,9 +3271,13 @@ async function ajustesHTML(){
     </div>
     <div class="note" id="clienteIncompletoNote" style="margin-top:8px; color:#e8b169; display:none;">${LANG==='en' ? "Fill in all fields above to save or create a new profile." : "Llena todos los campos de arriba para poder guardar o crear un nuevo perfil."}</div>
     <div class="note" style="margin-top:8px;">${LANG==='en' ? "Each profile has its own completely separate data — years, months, readings, invoices, everything. Switching profiles is like opening a whole different account." : "Cada perfil tiene sus propios datos completamente separados — años, meses, lecturas, facturas, todo. Cambiar de perfil es como abrir una cuenta totalmente distinta."}</div>
+    </div>
+  </details>
   </div>
   <div class="card">
-    <h2>${t('ajustes_title')}</h2>
+  <details>
+    <summary class="acc-head"><h2>${t('ajustes_title')}</h2><span class="acc-chev">▶</span></summary>
+    <div class="acc-body">
     <div class="note" style="margin-bottom:14px;">${t('ajustes_sub')}</div>
 
     <label style="font-size:.78rem; color:var(--sub); display:block; margin-bottom:4px;">${t('lbl_date_format')}</label>
@@ -3301,13 +3316,20 @@ async function ajustesHTML(){
       <button id="exportarCsvBtn" style="width:auto; padding:8px 14px; background:var(--card2); color:var(--text); border:1px solid var(--border);">${LANG==='en'?'📊 Generate Excel':'📊 Generar Excel'}</button>
     </div>
     <div class="note" style="margin-top:6px;">${LANG==='en' ? `Generates the Excel file only for the year you have selected: <b>${currentYear}</b> (change it with the year tabs above).` : `Genera el Excel solo del año en el que estás parado: <b>${currentYear}</b> (cámbialo con las pestañas de año de arriba).`}</div>
+    </div>
+  </details>
   </div>
 
   <div class="card">
-    <div style="display:flex; align-items:center; gap:8px; margin-bottom:10px;">
-      <div style="width:30px; height:30px; border-radius:9px; background:rgba(255,138,61,.14); display:flex; align-items:center; justify-content:center; font-size:14px; flex:0 0 auto;">⚡</div>
-      <h2 style="margin:0;">${LANG==='en' ? 'Smart Meter (Tuya)' : 'Medidor Inteligente (Tuya)'}</h2>
-    </div>
+  <details>
+    <summary class="acc-head">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <div style="width:30px; height:30px; border-radius:9px; background:rgba(255,138,61,.14); display:flex; align-items:center; justify-content:center; font-size:14px; flex:0 0 auto;">⚡</div>
+        <h2>${LANG==='en' ? 'Smart Meter (Tuya)' : 'Medidor Inteligente (Tuya)'}</h2>
+      </div>
+      <span class="acc-chev">▶</span>
+    </summary>
+    <div class="acc-body">
     ${(MODO_INVITADO || !FIREBASE_UID) ? `
     <div class="note">${LANG==='en' ? 'You need an account (sign in) to connect a smart meter.' : 'Necesitas una cuenta (inicia sesión) para conectar un medidor inteligente.'}</div>
     ` : `
@@ -3329,11 +3351,15 @@ async function ajustesHTML(){
     <button id="calibrarTuyaBtn" style="width:auto; padding:8px 14px;">${tuyaConfig ? (LANG==='en'?'Recalibrate':'Recalibrar') : (LANG==='en'?'Connect meter':'Conectar medidor')}</button>
     <div id="tuyaCalibracionEstado" class="note" style="margin-top:8px;"></div>
     `}
+    </div>
+  </details>
   </div>
 
 
   <div class="card">
-    <h2>${LANG==='en' ? 'Account' : 'Cuenta'}</h2>
+  <details>
+    <summary class="acc-head"><h2>${LANG==='en' ? 'Account' : 'Cuenta'}</h2><span class="acc-chev">▶</span></summary>
+    <div class="acc-body">
     ${FIREBASE_UID ? `
       <div class="note" style="margin-bottom:10px;">${LANG==='en' ? 'Signed in as' : 'Sesión iniciada como'}: <b>${firebase.auth().currentUser ? firebase.auth().currentUser.email : ''}</b>. ${LANG==='en' ? 'Your data is saved in the cloud and synced across devices.' : 'Tus datos están guardados en la nube y sincronizados entre dispositivos.'}</div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -3344,11 +3370,15 @@ async function ajustesHTML(){
       <div class="note" style="margin-bottom:10px;">${LANG==='en' ? "You're using this app without an account — your data only lives on this device. Sign in to sync it across devices." : 'Estás usando la app sin cuenta — tus datos solo viven en este dispositivo. Inicia sesión para verlos desde cualquier lugar.'}</div>
       <button id="irALoginBtn" style="width:auto; padding:8px 14px; background:var(--accent); color:#fff; border:none;">${LANG==='en' ? 'Sign in / Create account' : 'Iniciar sesión / Crear cuenta'}</button>
     `}
+    </div>
+  </details>
   </div>
 
   ${(FIREBASE_UID && !MODO_INVITADO) ? `
   <div class="card">
-    <h2>👪 Compartir acceso</h2>
+  <details>
+    <summary class="acc-head"><h2>👪 Compartir acceso</h2><span class="acc-chev">▶</span></summary>
+    <div class="acc-body">
     <div class="note" style="margin-bottom:10px;">Agrega el correo de Gmail de otra persona de la casa para que inicie sesión con su propia cuenta de Google y vea y edite exactamente los mismos datos que tú (lecturas, pagos, ajustes — todo). No necesitas poner tu cuenta en su celular.</div>
     ${FIREBASE_UID !== FIREBASE_AUTH_UID ? `<div class="note" style="margin-bottom:10px; color:var(--accent);">Estás viendo los datos compartidos por otra cuenta — también puedes agregar o quitar colaboradores desde aquí.</div>` : ''}
     <div id="colaboradoresLista" style="margin-bottom:10px;">${await colaboradoresListaHTML()}</div>
@@ -3357,12 +3387,16 @@ async function ajustesHTML(){
       <button id="agregarColaboradorBtn" style="width:auto; padding:8px 14px;">+ Agregar</button>
     </div>
     <div class="note" id="colaboradorError" style="display:none; color:var(--danger); margin-top:8px;"></div>
+    </div>
+  </details>
   </div>
   ` : ''}
 
   ${(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) ? `
   <div class="card">
-    <h2>🔔 Notificaciones</h2>
+  <details>
+    <summary class="acc-head"><h2>🔔 Notificaciones</h2><span class="acc-chev">▶</span></summary>
+    <div class="acc-body">
     <label style="font-size:.75rem; color:var(--sub); display:block; margin-bottom:3px;">Recordarme registrar la lectura del día</label>
     <select id="notifRecordatorioSelect" style="margin-bottom:10px;">
       <option value="false">No</option>
@@ -3378,6 +3412,8 @@ async function ajustesHTML(){
       <option value="true">Sí</option>
     </select>
     <div class="note">Estos avisos llegan aunque tengas la app cerrada.</div>
+    </div>
+  </details>
   </div>
   ` : ''}
 `;
