@@ -2265,8 +2265,6 @@ async function construirReportePDF(){
           <b>Valor Estimado a Pagar: ${d.total!=null ? money(d.total) : "-"}</b>
           <div class="small" style="margin-top:4px;">Origen del valor: ${d.origen}</div>
         </div>`;
-      html += `<table><tr><th></th><th>Detalle de Facturación</th></tr></table>`;
-      html += d.detalleFactura || '<div class="small">Sin factura real todavía.</div>';
       html += `<div class="small report-subheading" style="margin-top:10px; font-weight:bold;">Simulador con Tarifa Referencial</div>`;
       html += d.detalleSimulador || '<div class="small">Sin datos suficientes.</div>';
       if(d.filled.length){
@@ -2308,7 +2306,7 @@ async function construirDetalleMes(year, mes){
   const lectIni = c.rows[0]?.lectura;
   const lectFin = hist ? c.rows[c.rows.length-1]?.lectura : (filled.length ? filled[filled.length-1].lectura : null);
 
-  let total, origen, detalleFactura = "", detalleSimulador = "";
+  let total, origen, detalleSimulador = "";
   const subsidioExtra = await loadSubsidioExtra(year, mes);
   const sim = c.consumoIngresado > 0 ? simulador(c.consumoIngresado, subsidioExtra, mes) : null;
   const analisis = analizarMes(c, subsidioExtra);
@@ -2317,33 +2315,10 @@ async function construirDetalleMes(year, mes){
   if(hist){
     const real = facturaReal(mes);
     total = real.totalFactura; origen = "Real (factura)";
-    detalleFactura = `
-      <table>
-        <tr><th>Concepto</th><th>Valor</th></tr>
-        <tr><td>Valor Consumo</td><td>${money(real.valor_consumo)}</td></tr>
-        <tr><td>Comercialización</td><td>${money(real.comercial)}</td></tr>
-        <tr><td>Subsidio Cruzado Solidario (+)</td><td>${money(real.subsidio_cruzado)}</td></tr>
-        ${real.compensacion ? `<tr><td>Compensación D.E. 379 (-)</td><td>${money(-real.compensacion)}</td></tr>` : ""}
-        <tr><td>Subsidio Adulto Mayor (-)</td><td>${money(-real.subsidio_adulto)}</td></tr>
-        <tr><td>Subtotal Servicio Eléctrico (SE)</td><td>${money(real.subtotalSE)}</td></tr>
-        <tr><td>Alumbrado Público</td><td>${money(real.alumbrado)}</td></tr>
-        <tr><td>Total SE y AP</td><td>${money(real.totalSEAP)}</td></tr>
-        <tr><td>Bomberos</td><td>${money(real.bomberos)}</td></tr>
-        <tr><td><b>VALOR TOTAL FACTURA</b></td><td><b>${money(real.totalFactura)}</b></td></tr>
-      </table>`;
   } else {
     manual = await loadFacturaManual(year, mes);
     if(manual.total!==null && manual.total!==undefined){
       total = manual.total; origen = "Real (ingresado por el usuario)";
-      // Para estos meses no hay dónde ingresar el detalle línea por línea de la
-      // factura (eso solo viene precargado para los primeros meses) — se muestra al
-      // menos el total que sí se ingresó, en vez de dejarlo como "sin datos".
-      detalleFactura = `
-        <table>
-          <tr><th>Concepto</th><th>Valor</th></tr>
-          <tr><td><b>VALOR TOTAL FACTURA (ingresado)</b></td><td><b>${money(manual.total)}</b></td></tr>
-        </table>
-        <div class="small">No se ingresó el detalle línea por línea de esta factura, solo el total.</div>`;
     } else {
       total = sim ? sim.totalFactura : null; origen = "Estimado (Simulador con Tarifa Referencial)";
     }
@@ -2371,11 +2346,11 @@ async function construirDetalleMes(year, mes){
       </table>`;
   }
 
-  return {c, hist, periodo, dias, filled, lectIni, lectFin, total, origen, detalleFactura, detalleSimulador, analisis};
+  return {c, hist, periodo, dias, filled, lectIni, lectFin, total, origen, detalleSimulador, analisis};
 }
 
 async function construirReporteMes(year, mes){
-  const {c, hist, periodo, dias, filled, lectIni, lectFin, total, origen, detalleFactura, detalleSimulador, analisis} =
+  const {c, hist, periodo, dias, filled, lectIni, lectFin, total, origen, detalleSimulador, analisis} =
     await construirDetalleMes(year, mes);
 
   let html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="color-scheme" content="light"><title>Reporte ${mes} ${year} — Consumo Eléctrico</title>
@@ -2403,7 +2378,6 @@ async function construirReporteMes(year, mes){
       </tr>
     </table>`;
 
-  html += `<h2>Detalle de Facturación</h2>${detalleFactura || '<div class="small">Sin datos suficientes todavía.</div>'}`;
   html += `<h2>Simulador con Tarifa Referencial</h2>${detalleSimulador || '<div class="small">Ingresa lecturas para ver la estimación.</div>'}`;
 
   if(filled.length){
