@@ -2414,7 +2414,7 @@ function mostrarReporteEnOverlay(html){
   if(!document.getElementById('reporteOverlayPrintCSS')){
     const estilo = document.createElement('style');
     estilo.id = 'reporteOverlayPrintCSS';
-    estilo.textContent = '@media print{ #reporteOverlayBarra, .top-app-bar, .bottom-nav { display:none !important; } #reporteOverlayContenido { overflow:visible !important; height:auto !important; } #reporteOverlay { position:static !important; height:auto !important; } }';
+    estilo.textContent = '@media print{ body > *:not(#reporteOverlay) { display:none !important; } #reporteOverlayBarra, .top-app-bar, .bottom-nav { display:none !important; } #reporteOverlayContenido { overflow:visible !important; height:auto !important; } #reporteOverlay { position:static !important; height:auto !important; } }';
     document.head.appendChild(estilo);
   }
   const overlay = document.createElement('div');
