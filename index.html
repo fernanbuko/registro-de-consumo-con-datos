@@ -1803,6 +1803,14 @@ async function saveFacturaFoto(year, mes, obj){
   if(obj === null){ await storageDelete(`factura_foto:${PERFIL_ACTIVO}:${year}:${mes}`); }
   else{ await storageSet(`factura_foto:${PERFIL_ACTIVO}:${year}:${mes}`, JSON.stringify(obj)); }
 }
+// Cloudinary puede generar automáticamente una imagen de la primera página de un PDF
+// con solo pedir el mismo archivo con extensión .jpg en vez de .pdf — así se puede
+// mostrar una vista previa de la factura en el reporte sin necesitar ninguna librería
+// para leer PDFs. Si la cuenta de Cloudinary no lo soporta, el <img> simplemente no
+// carga (se oculta con onerror) y queda el link para verla completa.
+function vistaPreviaFacturaPDF(url){
+  return url.replace(/\.pdf($|\?)/i, '.jpg$1');
+}
 // Sube la factura (foto o PDF) a Cloudinary, igual que la foto del medidor, y devuelve
 // {url, tipo}. resource_type=auto deja que Cloudinary detecte si es imagen o PDF.
 async function subirFacturaArchivo(file, year, mes){
@@ -2260,6 +2268,7 @@ async function construirReportePDF(){
         if(facturaFoto.tipo === 'image'){
           html += `<img src="${facturaFoto.url}" style="max-width:100%; max-height:500px; margin-top:6px; border:1px solid #ccc; border-radius:6px;">`;
         } else {
+          html += `<img src="${vistaPreviaFacturaPDF(facturaFoto.url)}" style="max-width:100%; max-height:500px; margin-top:6px; border:1px solid #ccc; border-radius:6px;" onerror="this.style.display='none'">`;
           html += `<div class="small">Se adjuntó un PDF de la factura de este mes: <a href="${facturaFoto.url}" target="_blank">Ver factura (PDF)</a></div>`;
         }
       }
@@ -2395,6 +2404,7 @@ async function construirReporteMes(year, mes){
     if(facturaFoto.tipo === 'image'){
       html += `<img src="${facturaFoto.url}" style="max-width:100%; max-height:600px; border:1px solid #ccc; border-radius:6px;">`;
     } else {
+      html += `<img src="${vistaPreviaFacturaPDF(facturaFoto.url)}" style="max-width:100%; max-height:600px; border:1px solid #ccc; border-radius:6px;" onerror="this.style.display='none'">`;
       html += `<div class="small">Se adjuntó un PDF de la factura de este mes: <a href="${facturaFoto.url}" target="_blank">Ver factura (PDF)</a></div>`;
     }
   }
