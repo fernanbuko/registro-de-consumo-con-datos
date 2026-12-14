@@ -1283,6 +1283,47 @@ async function loadCliente(){
   const encontrado = PERFILES.find(p => p.id === PERFIL_ACTIVO);
   CLIENTE = encontrado ? {...encontrado} : {...CLIENTE_DEFAULT, nombre:"", cedula:"", direccion:"", cuenta:"", medidor:""};
 }
+
+// Nombre de quien está usando la app en este momento (quien inició sesión), que puede
+// ser distinto del nombre del dueño del contrato/medidor guardado en CLIENTE — por
+// ejemplo cuando varias personas de la casa (con sus propias cuentas de Google)
+// comparten acceso y llenan el registro. Se guarda atado a FIREBASE_AUTH_UID (siempre
+// la cuenta propia), nunca a FIREBASE_UID (que puede ser el de otra persona si te
+// compartieron acceso), para que cada quien vea su propio saludo sin importar de
+// quién sean los datos que está viendo.
+let NOMBRE_PERSONAL = "";
+async function cargarNombrePersonal(){
+  if(MODO_INVITADO){ NOMBRE_PERSONAL = INVITADO_DATOS['_nombrePersonal'] || ""; return; }
+  if(FIREBASE_AUTH_UID){
+    try{
+      const snap = await firebase.firestore().collection('usuarios').doc(FIREBASE_AUTH_UID).get();
+      NOMBRE_PERSONAL = (snap.exists && snap.data().nombrePersonal) ? snap.data().nombrePersonal : "";
+    }catch(e){ console.error('No se pudo cargar tu nombre:', e); NOMBRE_PERSONAL = ""; }
+    return;
+  }
+  try{ NOMBRE_PERSONAL = localStorage.getItem('nombrePersonal') || ""; }catch(e){ NOMBRE_PERSONAL = ""; }
+}
+async function guardarNombrePersonal(valor){
+  const limpio = (valor||"").trim();
+  NOMBRE_PERSONAL = limpio;
+  if(MODO_INVITADO){ INVITADO_DATOS['_nombrePersonal'] = limpio; return; }
+  if(FIREBASE_AUTH_UID){
+    try{
+      await firebase.firestore().collection('usuarios').doc(FIREBASE_AUTH_UID).set({nombrePersonal: limpio}, {merge:true});
+    }catch(e){ console.error('No se pudo guardar tu nombre:', e); avisarErrorFirebase(e); }
+    return;
+  }
+  try{ localStorage.setItem('nombrePersonal', limpio); }catch(e){}
+}
+// Nombre a mostrar en los saludos: lo que escribiste a mano, si no lo que diga tu
+// cuenta de Google, si no la parte antes del @ de tu correo, si no nada.
+function nombrePersonalEfectivo(){
+  if(NOMBRE_PERSONAL) return NOMBRE_PERSONAL;
+  const u = (!MODO_INVITADO && typeof firebase !== 'undefined' && firebase.auth && firebase.auth().currentUser) ? firebase.auth().currentUser : null;
+  if(u && u.displayName && u.displayName.trim()) return u.displayName.trim();
+  if(u && u.email) return u.email.split('@')[0];
+  return "";
+}
 async function guardarPerfiles(){
   await storageSet('perfiles_cliente', JSON.stringify(PERFILES));
   await storageSet('perfil_activo', PERFIL_ACTIVO);
@@ -3127,7 +3168,13 @@ async function renderContent(){
 
 async function ajustesHTML(){
   const tuyaConfig = (!MODO_INVITADO && FIREBASE_UID) ? await loadTuyaConfig(PERFIL_ACTIVO) : null;
-  const nombreParaAvatar = (CLIENTE.nombre || "").trim();
+  const nombreAutoDetectado = (()=>{
+    const u = (!MODO_INVITADO && firebase.auth && firebase.auth().currentUser) ? firebase.auth().currentUser : null;
+    if(u && u.displayName && u.displayName.trim()) return u.displayName.trim();
+    if(u && u.email) return u.email.split('@')[0];
+    return "";
+  })();
+  const nombreParaAvatar = nombrePersonalEfectivo();
   const inicialesAvatar = nombreParaAvatar
     ? nombreParaAvatar.split(/\s+/).slice(0,2).map(p=>p[0]).join("").toUpperCase()
     : "⚡";
@@ -3141,6 +3188,15 @@ async function ajustesHTML(){
         ${correoActual ? `<div style="font-size:.78rem; color:var(--sub); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${correoActual}</div>` : ""}
       </div>
     </div>
+    <div style="height:1px; background:var(--border); margin:12px 0;"></div>
+    <label style="font-size:.75rem; color:var(--sub); display:block; margin-bottom:3px;">${LANG==='en' ? 'Your name (shown in the greeting)' : 'Tu nombre (el que aparece en el saludo)'}</label>
+    <div style="display:flex; gap:8px;">
+      <input type="text" id="nombrePersonalInput" value="${NOMBRE_PERSONAL||''}" placeholder="${nombreAutoDetectado ? (LANG==='en' ? `By default: ${nombreAutoDetectado}` : `Por defecto: ${nombreAutoDetectado}`) : ''}" style="flex:1; min-width:0; padding:8px 10px; border-radius:6px; border:1px solid var(--border); background:var(--card2); color:var(--text);">
+      <button id="guardarNombrePersonalBtn" style="width:auto; padding:8px 14px;">${LANG==='en'?'Save':'Guardar'}</button>
+    </div>
+    <div class="note" style="margin-top:6px;">${LANG==='en'
+      ? "If someone else in the house (e.g. your dad) also fills in readings with their own Google account, each one can set their own name here — it only affects what greets you, not the shared data."
+      : "Si alguien más en la casa (ej. tu papá) también llena lecturas con su propia cuenta de Google, cada quien puede poner su propio nombre aquí — solo cambia el saludo de cada uno, no los datos compartidos."}</div>
   </div>
   ` : "";
   return `
@@ -3328,6 +3384,13 @@ async function ajustesHTML(){
 }
 
 function attachAjustesEvents(){
+  const guardarNombrePersonalBtn = document.getElementById('guardarNombrePersonalBtn');
+  if(guardarNombrePersonalBtn){
+    guardarNombrePersonalBtn.addEventListener('click', async ()=>{
+      await guardarNombrePersonal(document.getElementById('nombrePersonalInput').value);
+      renderContent();
+    });
+  }
   const cerrarSesionBtn = document.getElementById('cerrarSesionBtn');
   if(cerrarSesionBtn) cerrarSesionBtn.addEventListener('click', cerrarSesion);
   const borrarCuentaBtn = document.getElementById('borrarCuentaBtn');
@@ -3855,13 +3918,13 @@ async function resumenHTML(year){
   const diasPendientesHTML = await buildDiasPendientesCard();
   const pagosCardHTML = await buildPagosCardHTML(year);
   const saludo = saludoPorHora();
-  const nombreCliente = (CLIENTE.nombre||"").trim();
+  const nombrePersonal = nombrePersonalEfectivo();
   const mensajeBienvenida = LANG==='en'
     ? 'Here\'s a quick look at your electricity account.'
     : 'Aquí tienes un vistazo rápido de tu cuenta eléctrica.';
   return `
   <div class="card" style="background:linear-gradient(150deg, var(--card2) 0%, var(--card) 70%);">
-    <div style="font-size:1.1rem; font-weight:700; color:var(--text);">${saludo}${nombreCliente ? `<div style="margin-top:2px;">${nombreCliente}</div>` : ''}</div>
+    <div style="font-size:1.1rem; font-weight:700; color:var(--text);">${saludo}${nombrePersonal ? `<div style="margin-top:2px;">${nombrePersonal}</div>` : ''}</div>
     <div style="margin-top:4px; font-size:.88rem; color:var(--sub);">${mensajeBienvenida}</div>
   </div>
   ${consumoCardHTML}
@@ -5351,7 +5414,7 @@ function mostrarPantallaBienvenida(){
 // en cualquier momento entra de inmediato, sin esperar.
 function mostrarPantallaBienvenidaUnica(p){
   const saludo = saludoPorHora();
-  const nombre = (p.nombre||"").trim();
+  const nombre = nombrePersonalEfectivo();
   document.getElementById('bienvenidaUnicaTitle').innerHTML = `${saludo}${nombre ? `<br>${nombre}` : ''}`;
   document.getElementById('bienvenidaUnicaSub').textContent = LANG==='en' ? 'Opening your account…' : 'Abriendo tu cuenta…';
   cancelarAutoEntradaBienvenida();
@@ -5492,6 +5555,7 @@ async function colaboradoresListaHTML(){
 async function continuarDespuesDeAuth(){
   document.getElementById('authScreen').style.display = 'none';
   await loadCliente();
+  await cargarNombrePersonal();
   await loadDateFormat();
   await loadTerceraEdad();
   await loadCiudad();
