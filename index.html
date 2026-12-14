@@ -2335,6 +2335,15 @@ async function construirDetalleMes(year, mes){
     manual = await loadFacturaManual(year, mes);
     if(manual.total!==null && manual.total!==undefined){
       total = manual.total; origen = "Real (ingresado por el usuario)";
+      // Para estos meses no hay dónde ingresar el detalle línea por línea de la
+      // factura (eso solo viene precargado para los primeros meses) — se muestra al
+      // menos el total que sí se ingresó, en vez de dejarlo como "sin datos".
+      detalleFactura = `
+        <table>
+          <tr><th>Concepto</th><th>Valor</th></tr>
+          <tr><td><b>VALOR TOTAL FACTURA (ingresado)</b></td><td><b>${money(manual.total)}</b></td></tr>
+        </table>
+        <div class="small">No se ingresó el detalle línea por línea de esta factura, solo el total.</div>`;
     } else {
       total = sim ? sim.totalFactura : null; origen = "Estimado (Simulador con Tarifa Referencial)";
     }
