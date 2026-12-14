@@ -2187,7 +2187,7 @@ const REPORTE_CSS = `
     .cliente-box .fila span:last-child{font-weight:bold;}
     @page{ size: A4; margin: 16mm 14mm; }
     @media print{
-      .factura-pagina-break{ page-break-before: always; break-before: page; }
+      .factura-pagina-break, .report-pagebreak{ page-break-before: always; break-before: page; }
       h2, h3, .report-subheading{ page-break-after: avoid; break-after: avoid-page; }
     }
 `;
@@ -2268,7 +2268,7 @@ async function construirReportePDF(){
       html += `<div class="small report-subheading" style="margin-top:10px; font-weight:bold;">Simulador con Tarifa Referencial</div>`;
       html += d.detalleSimulador || '<div class="small">Sin datos suficientes.</div>';
       if(d.filled.length){
-        html += `<div class="small report-subheading" style="margin-top:10px; font-weight:bold;">Lecturas registradas</div>`;
+        html += `<div class="small report-subheading report-pagebreak" style="margin-top:10px; font-weight:bold;">Lecturas registradas</div>`;
         if(d.analisis.fechasInusuales.length){
           html += `<div class="small" style="color:#b45309; font-weight:bold;">⚠️ Días con consumo inusualmente alto (más de 50% sobre el promedio del mes): ${d.analisis.fechasInusuales.map(fmtDate).join(", ")}</div>`;
         }
@@ -2384,7 +2384,7 @@ async function construirReporteMes(year, mes){
     const chartLabels = c.rows.map(r => { const [y,m,d]=r.fecha.split("-"); return DATE_FORMAT==="mdy" ? `${m}/${d}` : `${d}/${m}`; });
     const chartData = c.rows.map(r => r.consumo!==null ? +r.consumo.toFixed(2) : null);
 
-    html += `<h2>Lecturas Registradas</h2>`;
+    html += `<h2 class="report-pagebreak">Lecturas Registradas</h2>`;
     if(analisis.fechasInusuales.length){
       html += `<div class="small" style="color:#b45309; font-weight:bold;">⚠️ Días con consumo inusualmente alto (más de 50% sobre el promedio del mes): ${analisis.fechasInusuales.map(fmtDate).join(", ")}</div>`;
     }
