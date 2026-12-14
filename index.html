@@ -2408,10 +2408,20 @@ async function construirReporteMes(year, mes){
 // "atrás" del celular también la cierra (en vez de cerrar toda la app), porque se
 // registra como un paso más en el historial de navegación.
 function mostrarReporteEnOverlay(html){
+  // El sistema de impresión de Android imprime el WebView completo tal cual se ve en
+  // pantalla, incluida esta barra con los botones — por eso se oculta solo para
+  // imprimir (@media print), para que la "foto" que se imprime sea solo el reporte.
+  if(!document.getElementById('reporteOverlayPrintCSS')){
+    const estilo = document.createElement('style');
+    estilo.id = 'reporteOverlayPrintCSS';
+    estilo.textContent = '@media print{ #reporteOverlayBarra, .top-app-bar, .bottom-nav { display:none !important; } }';
+    document.head.appendChild(estilo);
+  }
   const overlay = document.createElement('div');
   overlay.id = 'reporteOverlay';
   overlay.style.cssText = 'position:fixed; inset:0; z-index:9999; background:#fff; display:flex; flex-direction:column;';
   const barra = document.createElement('div');
+  barra.id = 'reporteOverlayBarra';
   barra.style.cssText = 'flex:0 0 auto; background:#1a1206; color:#fff; padding:calc(10px + env(safe-area-inset-top)) 14px 10px; display:flex; justify-content:space-between; align-items:center; gap:10px;';
   const tienePluginImprimir = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Imprimir;
   barra.innerHTML = `<span style="font-weight:700;">${LANG==='en'?'Report':'Reporte'}</span>
