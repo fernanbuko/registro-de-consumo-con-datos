@@ -2414,7 +2414,7 @@ function mostrarReporteEnOverlay(html){
   if(!document.getElementById('reporteOverlayPrintCSS')){
     const estilo = document.createElement('style');
     estilo.id = 'reporteOverlayPrintCSS';
-    estilo.textContent = '@media print{ #reporteOverlayBarra, .top-app-bar, .bottom-nav { display:none !important; } }';
+    estilo.textContent = '@media print{ #reporteOverlayBarra, .top-app-bar, .bottom-nav { display:none !important; } #reporteOverlayContenido { overflow:visible !important; height:auto !important; } #reporteOverlay { position:static !important; height:auto !important; } }';
     document.head.appendChild(estilo);
   }
   const overlay = document.createElement('div');
@@ -2429,13 +2429,24 @@ function mostrarReporteEnOverlay(html){
       ${tienePluginImprimir ? `<button id="imprimirReporteOverlayBtn" style="background:var(--accent); color:#1a1206; border:none; border-radius:8px; padding:6px 12px; font-weight:700; font-size:.8rem; cursor:pointer;">🖨️ ${LANG==='en'?'Save as PDF':'Guardar PDF'}</button>` : ''}
       <button id="cerrarReporteOverlayBtn" style="background:none; border:none; color:#fff; font-size:1.3rem; padding:4px 10px; cursor:pointer;">✕</button>
     </div>`;
+  const contenido = document.createElement('div');
+  contenido.id = 'reporteOverlayContenido';
+  contenido.style.cssText = 'flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch;';
   const iframe = document.createElement('iframe');
   iframe.srcdoc = html;
-  iframe.style.cssText = 'flex:1; border:none; width:100%;';
+  iframe.style.cssText = 'display:block; border:none; width:100%; height:100%;';
+  contenido.appendChild(iframe);
   overlay.appendChild(barra);
-  overlay.appendChild(iframe);
+  overlay.appendChild(contenido);
   document.body.appendChild(overlay);
 
+  // El sistema de impresión de Android imprime el <iframe> tal cual esté dimensionado
+  // en pantalla — si se deja con la altura de la pantalla visible (como una ventanita
+  // con scroll interno), solo se imprime esa porción y el resto del reporte (tablas
+  // largas, la factura adjunta, etc.) queda cortado. Por eso, apenas carga, se agranda
+  // el iframe a la altura real de TODO su contenido (sin scroll propio) y es el div
+  // que lo contiene el que hace scroll — así lo que se imprime es el reporte completo.
+  //
   // Los enlaces que abren algo fuera del reporte (ej. la factura adjunta en PDF) usan
   // target="_blank" — dentro de este iframe eso no abre nada (no hay pestañas nuevas
   // de verdad en el WebView de la app), así que se interceptan para abrirlos en el
@@ -2444,6 +2455,8 @@ function mostrarReporteEnOverlay(html){
     try{
       const doc = iframe.contentDocument;
       if(!doc) return;
+      const alto = Math.max(doc.documentElement.scrollHeight, doc.body ? doc.body.scrollHeight : 0);
+      if(alto > 0) iframe.style.height = alto + 'px';
       doc.querySelectorAll('a[target="_blank"]').forEach(a=>{
         a.addEventListener('click', (e)=>{
           e.preventDefault();
