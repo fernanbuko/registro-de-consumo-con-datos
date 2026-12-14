@@ -172,9 +172,9 @@
        se quita la columna "Día" (ya la puedes ver si lo necesitas en el calendario)
        y se achican los campos, para que quepan las 5 columnas con el mínimo de
        scroll lateral posible. */
-    .daysbox input[type=number]{width:66px; padding:5px 3px; font-size:16px;}
-    .daysbox input[type=time]{width:76px; padding:5px 2px; font-size:.72rem;}
-    .daysbox th, .daysbox td{padding:6px 2px; font-size:.7rem;}
+    .daysbox input[type=number]{width:clamp(56px, 15vw, 66px); padding:clamp(3px, 1vw, 5px) 3px; font-size:16px;}
+    .daysbox input[type=time]{width:clamp(64px, 18vw, 76px); padding:clamp(3px, 1vw, 5px) 2px; font-size:clamp(.64rem, 3.2vw, .72rem);}
+    .daysbox th, .daysbox td{padding:clamp(4px, 1.4vw, 6px) 2px; font-size:clamp(.64rem, 3vw, .7rem);}
     .foto-btn{padding:3px 6px !important; font-size:.85rem !important;}
     /* En celular, las filas "etiqueta: valor" (Nombre, Dirección, etc.) se acomodan
        una debajo de otra en vez de lado a lado, para que valores largos (como una
