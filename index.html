@@ -2713,6 +2713,15 @@ document.addEventListener('touchstart', (e)=>{
   swipeStartX = t.clientX;
   swipeStartY = t.clientY;
   swipeZonaValida = swipeStartX > SWIPE_EDGE_EXCLUSION_PX && swipeStartX < window.innerWidth - SWIPE_EDGE_EXCLUSION_PX;
+  // Si el toque empieza dentro de algo que ya se desliza horizontalmente por su cuenta
+  // (la tabla de lecturas diarias, las pestañas de año/mes) y de verdad tiene contenido
+  // para deslizar en este momento, se deja que ese elemento scrollee en vez de robarle
+  // el gesto para cambiar de pestaña — antes pasaba en celulares donde la tabla no
+  // cabía completa (ej. no se alcanzaba a ver la columna de la foto).
+  if(swipeZonaValida){
+    const scrollable = e.target.closest ? e.target.closest('.scroll-x-local, .tabs') : null;
+    if(scrollable && scrollable.scrollWidth > scrollable.clientWidth + 1) swipeZonaValida = false;
+  }
 }, {passive:true});
 document.addEventListener('touchend', (e)=>{
   if(swipeStartX === null || !swipeZonaValida) return;
@@ -3586,7 +3595,7 @@ async function buildDiasPendientesCard(){
     <div class="note" style="margin-bottom:10px;">${LANG==='en'
       ? `You're missing ${faltantes.length} day(s). You can fill ${faltantes.length>1?'them':'it'} in right here — it'll update in ${mesLabel(mes)} automatically.`
       : `Te falta${faltantes.length>1?'n':''} ingresar ${faltantes.length} día${faltantes.length>1?'s':''}. Puedes escribirlo${faltantes.length>1?'s':''} aquí mismo — se actualiza solo en ${mesLabel(mes)}.`}</div>
-    <div class="daysbox"><div style="overflow-x:auto;"><table><tr><th>${LANG==='en'?'Date':'Fecha'}</th><th>${LANG==='en'?'Reading (kWh)':'Lectura (kWh)'}</th><th>${LANG==='en'?'Time':'Hora'}</th><th>${LANG==='en'?'Photo':'Foto'}</th></tr>${filas}</table></div></div>
+    <div class="daysbox"><div class="scroll-x-local" style="overflow-x:auto;"><table><tr><th>${LANG==='en'?'Date':'Fecha'}</th><th>${LANG==='en'?'Reading (kWh)':'Lectura (kWh)'}</th><th>${LANG==='en'?'Time':'Hora'}</th><th>${LANG==='en'?'Photo':'Foto'}</th></tr>${filas}</table></div></div>
   </div>`;
 }
 
@@ -4868,7 +4877,7 @@ async function monthHTML(year, mes){
     <div class="note" style="margin-bottom:10px;">El primer día del periodo solo tiene "consumo diario" propio si ya tienes ingresada la lectura del día justo anterior (en el mes pasado) — si no, ese día no cuenta todavía y el máximo posible baja en 1.</div>
     <div id="notaInusualCard" class="note" style="color:#e8b169; margin-bottom:${analisis.fechasInusuales.length>0?'10px':'0'};">${analisis.fechasInusuales.length > 0 ? `⚠️ Se detectaron ${analisis.fechasInusuales.length} día(s) con consumo inusualmente alto (más de 50% sobre tu promedio del mes): ${analisis.fechasInusuales.map(fmtDate).join(", ")}. Revisa si quedó algo encendido esos días.` : ""}</div>
     ${c.fechasDecrecientes.length > 0 ? `<div class="note" style="color:#e8b169; margin-bottom:10px;">⬇️ La lectura de estos días es menor a la del día anterior (resaltados en naranja): ${c.fechasDecrecientes.map(fmtDate).join(", ")}. El medidor no debería bajar — probablemente sea un error de tecleo. Puedes corregirlo cuando quieras, esto es solo informativo.</div>` : ""}
-    <div class="daysbox"><div style="overflow-x:auto;"><table><tr><th>${t('fecha')}</th><th>${t('lectura_kwh')}</th><th>${t('hora')}</th><th>${t('consumo_diario')}</th><th>${LANG==='en'?'Photo':'Foto'}</th></tr>${daysHTML}</table></div></div>
+    <div class="daysbox"><div class="scroll-x-local" style="overflow-x:auto;"><table><tr><th>${t('fecha')}</th><th>${t('lectura_kwh')}</th><th>${t('hora')}</th><th>${t('consumo_diario')}</th><th>${LANG==='en'?'Photo':'Foto'}</th></tr>${daysHTML}</table></div></div>
   </div>
   <div class="card"><h2>${t('verificacion')}</h2><div id="verifCard">${s.verifHTML}</div></div>
   <div class="card">
