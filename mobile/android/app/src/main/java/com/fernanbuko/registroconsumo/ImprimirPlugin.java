@@ -23,7 +23,11 @@ public class ImprimirPlugin extends Plugin {
                 WebView webView = (WebView) getBridge().getWebView();
                 PrintManager printManager = (PrintManager) getActivity().getSystemService(Context.PRINT_SERVICE);
                 String nombreTrabajo = "Reporte de Consumo Eléctrico";
-                PrintAttributes attrs = new PrintAttributes.Builder().build();
+                // Se fija el tamaño A4 para que siempre se guarde/imprima en ese tamaño,
+                // sin depender de lo que tenga configurado la impresora o el sistema.
+                PrintAttributes attrs = new PrintAttributes.Builder()
+                    .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                    .build();
                 printManager.print(nombreTrabajo, webView.createPrintDocumentAdapter(nombreTrabajo), attrs);
                 call.resolve();
             } catch (Exception e) {

@@ -1813,11 +1813,15 @@ function vistaPreviaFacturaPDF(url, pagina){
   return conJpg.replace('/upload/', `/upload/pg_${pagina||1}/`);
 }
 // Las facturas suelen tener 1 o 2 hojas, pero por si alguna empresa manda más, se
-// intenta mostrar hasta 4 páginas — las que no existan simplemente no cargan.
+// intenta mostrar hasta 4 páginas — las que no existan simplemente no cargan. Cada
+// página se muestra a su tamaño completo (sin achicarla) y, al imprimir, cada una
+// empieza en su propia hoja — de lo contrario, Chrome las compacta para que quepan
+// juntas y la factura queda chiquita e ilegible.
 function htmlVistaPreviaFacturaPDF(url){
   let html = '';
   for(let pagina=1; pagina<=4; pagina++){
-    html += `<img src="${vistaPreviaFacturaPDF(url, pagina)}" style="max-width:100%; max-height:500px; margin-top:6px; border:1px solid #ccc; border-radius:6px; display:block;" onerror="this.style.display='none'">`;
+    const clase = pagina > 1 ? ' factura-pagina-break' : '';
+    html += `<img src="${vistaPreviaFacturaPDF(url, pagina)}" class="factura-pagina${clase}" style="width:100%; margin-top:6px; border:1px solid #ccc; border-radius:6px; display:block;" onerror="this.style.display='none'">`;
   }
   return html;
 }
@@ -2181,6 +2185,7 @@ const REPORTE_CSS = `
     .cliente-box .fila{display:flex; justify-content:space-between; padding:2px 0; border-bottom:1px dotted #ddd;}
     .cliente-box .fila span:first-child{color:#666;}
     .cliente-box .fila span:last-child{font-weight:bold;}
+    @media print{ .factura-pagina-break{ page-break-before: always; } }
 `;
 const CHARTJS_CDN = "https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js";
 
