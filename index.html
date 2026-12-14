@@ -286,14 +286,14 @@
 </style>
 </head>
 <body>
-<div id="loadingScreen" style="display:flex; min-height:100vh; align-items:center; justify-content:center; padding:20px;">
+<div id="loadingScreen" style="display:flex; position:fixed; inset:0; z-index:200; align-items:center; justify-content:center; padding:20px; overflow:hidden;">
   <div style="text-align:center;">
     <div class="landing-bolt">⚡</div>
     <div style="width:28px; height:28px; border:3px solid var(--border); border-top-color:var(--accent); border-radius:50%; margin:14px auto 0; animation:girar 0.8s linear infinite;"></div>
   </div>
 </div>
 <style>@keyframes girar{ to{ transform:rotate(360deg); } }</style>
-<div id="authScreen" style="display:none; min-height:100vh; align-items:center; justify-content:center; padding:20px;">
+<div id="authScreen" style="display:none; position:fixed; inset:0; z-index:200; align-items:center; justify-content:center; padding:20px; overflow:auto;">
   <div style="max-width:380px; width:100%;" class="landing-card">
     <div style="text-align:center;">
       <div class="landing-bolt">⚡</div>
