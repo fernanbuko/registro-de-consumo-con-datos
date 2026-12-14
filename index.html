@@ -2145,12 +2145,14 @@ async function importarJSON(file){
 
 // ---- Reporte PDF (de lectura, vía impresión del navegador)
 const REPORTE_CSS = `
+    :root{ color-scheme:light; }
+    html,body{background:#fff;}
     body{font-family:Arial, sans-serif; color:#111; padding:24px;}
-    h1{font-size:20px; margin-bottom:2px;}
-    h2{font-size:16px; margin-top:26px; border-bottom:2px solid #333; padding-bottom:4px;}
+    h1{font-size:20px; margin-bottom:2px; color:#111;}
+    h2{font-size:16px; margin-top:26px; border-bottom:2px solid #333; padding-bottom:4px; color:#111;}
     h3{font-size:13px; margin-top:16px; color:#333;}
-    table{width:100%; border-collapse:collapse; font-size:11px; margin-top:6px;}
-    th,td{border:1px solid #ccc; padding:4px 6px; text-align:left;}
+    table{width:100%; border-collapse:collapse; font-size:11px; margin-top:6px; background:#fff;}
+    th,td{border:1px solid #ccc; padding:4px 6px; text-align:left; background:#fff; color:#111;}
     th{background:#eee;}
     .small{color:#666; font-size:10px; margin-bottom:10px;}
     .destacado{background:#eef6ee; border:1px solid #9c9; border-radius:6px; padding:10px 14px; margin:14px 0; font-size:13px;}
@@ -2205,7 +2207,7 @@ function tarifaAplicadaHTML(){
 }
 
 async function construirReportePDF(){
-  let html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Reporte Consumo Eléctrico</title>
+  let html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="color-scheme" content="light"><title>Reporte Consumo Eléctrico</title>
   <script src="${CHARTJS_CDN}"></scr` + `ipt>`;
   html += `<style>${REPORTE_CSS}</style></head><body>`;
   html += `<h1>⚡ Reporte de Consumo Eléctrico</h1>`;
@@ -2340,7 +2342,7 @@ async function construirReporteMes(year, mes){
   const {c, hist, periodo, dias, filled, lectIni, lectFin, total, origen, detalleFactura, detalleSimulador, analisis} =
     await construirDetalleMes(year, mes);
 
-  let html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Reporte ${mes} ${year} — Consumo Eléctrico</title>
+  let html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="color-scheme" content="light"><title>Reporte ${mes} ${year} — Consumo Eléctrico</title>
   <script src="${CHARTJS_CDN}"></scr` + `ipt>`;
   html += `<style>${REPORTE_CSS}</style></head><body>`;
   html += `<h1>⚡ Reporte de Consumo Eléctrico — ${mesLabel(mes)} ${year}</h1>`;
@@ -2401,30 +2403,42 @@ async function construirReporteMes(year, mes){
   return html;
 }
 
+// Abre el HTML del reporte para imprimirlo/guardarlo como PDF. Dentro del APK, un
+// window.open('', '_blank') normal termina reemplazando la pantalla de la app entera
+// (el WebView del celular no soporta pestañas nuevas de verdad), así que al tocar
+// "atrás" no quedaba a dónde volver y se cerraba toda la app. Por eso dentro del APK
+// se abre en el navegador del sistema (pestaña aparte, con su propio botón "atrás")
+// en vez de en el propio WebView de la app.
+function abrirReporteHTML(html){
+  const conAutoprint = html.replace('</body></html>', '<script>window.addEventListener("load",function(){try{window.print();}catch(e){}});</scr' + 'ipt></body></html>');
+  const esNativo = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
+  if(esNativo && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser){
+    const bytes = new TextEncoder().encode(conAutoprint);
+    let binario = '';
+    bytes.forEach(b => binario += String.fromCharCode(b));
+    const dataUrl = 'data:text/html;base64,' + btoa(binario);
+    window.Capacitor.Plugins.Browser.open({ url: dataUrl });
+    return;
+  }
+  const w = window.open('', '_blank');
+  if(!w){ alert('El navegador bloqueó la ventana emergente. Permite ventanas emergentes para generar el reporte.'); return; }
+  w.document.open();
+  w.document.write(conAutoprint);
+  w.document.close();
+}
+
 async function generarReportePDF(){
   const esMes = MESES.includes(currentTab);
   if(esMes){ await generarReportePDFParaMes(currentYear, currentTab); return; }
-  const w = window.open('', '_blank');
-  if(!w){ alert('El navegador bloqueó la ventana emergente. Permite ventanas emergentes para generar el reporte.'); return; }
-  w.document.write('<p style="font-family:Arial;padding:20px;">Generando reporte…</p>');
   const html = await construirReportePDF();
-  w.document.open();
-  w.document.write(html);
-  w.document.close();
-  setTimeout(()=>{ try{ w.focus(); w.print(); }catch(e){} }, 300);
+  abrirReporteHTML(html);
 }
 
 // Igual que generarReportePDF(), pero para un mes específico sin depender de qué
 // pestaña esté abierta — se usa desde el Historial de Planillas Emitidas en Facturas.
 async function generarReportePDFParaMes(year, mes){
-  const w = window.open('', '_blank');
-  if(!w){ alert('El navegador bloqueó la ventana emergente. Permite ventanas emergentes para generar el reporte.'); return; }
-  w.document.write('<p style="font-family:Arial;padding:20px;">Generando reporte…</p>');
   const html = await construirReporteMes(year, mes);
-  w.document.open();
-  w.document.write(html);
-  w.document.close();
-  setTimeout(()=>{ try{ w.focus(); w.print(); }catch(e){} }, 300);
+  abrirReporteHTML(html);
 }
 
 async function computeMonth(year, mes){
