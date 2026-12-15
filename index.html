@@ -5998,6 +5998,15 @@ async function sincronizarNotificaciones(){
   setInterval(revisarActualizacionApp, 30*60*1000);
   if(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App && window.Capacitor.Plugins.App.addListener){
     window.Capacitor.Plugins.App.addListener('resume', revisarActualizacionApp);
+    // Sin esto, el botón "atrás" físico de Android cierra la app de una, sin darle
+    // ninguna oportunidad al historial de la app (history.pushState) de interceptarlo
+    // — por eso antes "atrás" cerraba la app entera en vez de volver a la pantalla
+    // anterior (ej. al ver un reporte). canGoBack lo calcula el propio plugin según
+    // el historial del WebView, que es justo lo que se va llenando con pushState.
+    window.Capacitor.Plugins.App.addListener('backButton', ({canGoBack})=>{
+      if(canGoBack){ history.back(); }
+      else{ window.Capacitor.Plugins.App.exitApp(); }
+    });
   } else {
     document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState === 'visible') revisarActualizacionApp(); });
   }
