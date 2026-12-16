@@ -5999,15 +5999,14 @@ async function sincronizarNotificaciones(){
   if(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App && window.Capacitor.Plugins.App.addListener){
     window.Capacitor.Plugins.App.addListener('resume', revisarActualizacionApp);
     // Sin esto, el botón "atrás" físico de Android cierra la app de una, sin darle
-    // ninguna oportunidad a la app de interceptarlo primero (ej. para cerrar el
-    // reporte en vez de cerrar todo). No se usa canGoBack/history.back() en general
-    // porque el historial también guarda los cambios de pestaña (Resumen, Ajustes,
-    // etc.) — "atrás" terminaría retrocediendo por esas pestañas hasta llegar a la
-    // pantalla de bienvenida inicial, que no es una pantalla a la que se deba volver
-    // nunca. Por eso solo se intercepta para cerrar el reporte si está abierto; en
-    // cualquier otro caso, atrás cierra la app directamente, como se espera.
-    window.Capacitor.Plugins.App.addListener('backButton', ()=>{
-      if(history.state && history.state.screen === 'reporteOverlay'){ history.back(); }
+    // ninguna oportunidad al historial de la app (pestañas, reporte, etc.) de
+    // interceptarlo primero. canGoBack lo calcula el propio plugin según el
+    // historial del WebView — si no hay a dónde volver, se cierra la app; si sí,
+    // se retrocede un paso (ver el handler de "popstate" para qué pasa al llegar
+    // al fondo de ese historial, dentro del APK: ahí se cierra la app en vez de
+    // mostrar otra vez la pantalla de bienvenida).
+    window.Capacitor.Plugins.App.addListener('backButton', ({canGoBack})=>{
+      if(canGoBack){ history.back(); }
       else{ window.Capacitor.Plugins.App.exitApp(); }
     });
   } else {
@@ -6189,9 +6188,16 @@ async function sincronizarNotificaciones(){
       document.getElementById('bienvenidaUnicaScreen').style.display = 'none';
       document.getElementById('mainWrap').style.display = 'block';
       renderYearTabs(); renderSpecialTabs(); renderTabs(); renderContent();
+    } else if(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() && window.Capacitor.Plugins.App){
+      // Dentro del APK, llegar hasta acá con "atrás" significa que ya se retrocedió
+      // por todas las pestañas de la app — en vez de mostrar otra vez la pantalla de
+      // bienvenida (que es solo para el arranque, con su cuenta regresiva de 3
+      // segundos), se cierra la app directamente, como se espera de un "atrás" final.
+      window.Capacitor.Plugins.App.exitApp();
     } else {
-      // Sin estado, o estado de "landing" -> volver a la pantalla principal, sin
-      // volver a empujar una entrada nueva al historial (para no crear un bucle).
+      // En la web no se puede "cerrar la pestaña" sola, así que ahí sí se vuelve a la
+      // pantalla principal, sin volver a empujar una entrada nueva al historial (para
+      // no crear un bucle).
       document.getElementById('mainWrap').style.display = 'none';
       document.getElementById('drawerOverlay').style.display = 'none';
       document.getElementById('drawerPanel').style.display = 'none';
