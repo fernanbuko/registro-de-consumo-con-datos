@@ -5999,12 +5999,15 @@ async function sincronizarNotificaciones(){
   if(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App && window.Capacitor.Plugins.App.addListener){
     window.Capacitor.Plugins.App.addListener('resume', revisarActualizacionApp);
     // Sin esto, el botón "atrás" físico de Android cierra la app de una, sin darle
-    // ninguna oportunidad al historial de la app (history.pushState) de interceptarlo
-    // — por eso antes "atrás" cerraba la app entera en vez de volver a la pantalla
-    // anterior (ej. al ver un reporte). canGoBack lo calcula el propio plugin según
-    // el historial del WebView, que es justo lo que se va llenando con pushState.
-    window.Capacitor.Plugins.App.addListener('backButton', ({canGoBack})=>{
-      if(canGoBack){ history.back(); }
+    // ninguna oportunidad a la app de interceptarlo primero (ej. para cerrar el
+    // reporte en vez de cerrar todo). No se usa canGoBack/history.back() en general
+    // porque el historial también guarda los cambios de pestaña (Resumen, Ajustes,
+    // etc.) — "atrás" terminaría retrocediendo por esas pestañas hasta llegar a la
+    // pantalla de bienvenida inicial, que no es una pantalla a la que se deba volver
+    // nunca. Por eso solo se intercepta para cerrar el reporte si está abierto; en
+    // cualquier otro caso, atrás cierra la app directamente, como se espera.
+    window.Capacitor.Plugins.App.addListener('backButton', ()=>{
+      if(history.state && history.state.screen === 'reporteOverlay'){ history.back(); }
       else{ window.Capacitor.Plugins.App.exitApp(); }
     });
   } else {
