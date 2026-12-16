@@ -404,7 +404,7 @@
   </div>
 
   <div id="fotoModalOverlay" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.9); z-index:200; align-items:center; justify-content:center; padding:20px; flex-direction:column;">
-    <button id="fotoModalCerrarBtn" style="position:absolute; top:16px; right:16px; width:auto; padding:8px 14px; background:var(--card2); color:var(--text); border:1px solid var(--border);">✕</button>
+    <button id="fotoModalCerrarBtn" style="position:absolute; top:calc(16px + env(safe-area-inset-top)); right:16px; width:auto; padding:8px 14px; background:var(--card2); color:var(--text); border:1px solid var(--border);">✕</button>
     <img id="fotoModalImg" style="max-width:100%; max-height:85vh; border-radius:8px; object-fit:contain;">
     <button id="fotoModalBorrarBtn" style="margin-top:14px; width:auto; padding:9px 16px; background:var(--card2); color:var(--danger); border:1px solid var(--border);">🗑️ Borrar esta foto</button>
   </div>
@@ -1749,17 +1749,28 @@ async function subirFotoMedidor(file, fecha, year, mes){
 }
 
 let FOTO_MODAL_CONTEXTO = null; // {year, mes, fecha, btn} de la foto actualmente abierta
+// Igual que con el reporte (mostrarReporteEnOverlay): se empuja un paso al historial
+// al abrir, para que el botón "atrás" del celular cierre esta ventana en vez de
+// retroceder por las pestañas de la app (o cerrarla, si no había a dónde volver).
+function alPopstateFotoModal(){ cerrarFotoModalSinHistorial(); }
 function abrirFotoModal(url, contexto){
   document.getElementById('fotoModalImg').src = url;
   document.getElementById('fotoModalOverlay').style.display = 'flex';
   FOTO_MODAL_CONTEXTO = contexto || null;
   const borrarBtn = document.getElementById('fotoModalBorrarBtn');
   borrarBtn.style.display = contexto ? 'inline-block' : 'none';
+  try{ history.pushState({screen:'fotoModal'}, '', '#foto'); }catch(e){ /* se ignora */ }
+  window.addEventListener('popstate', alPopstateFotoModal);
 }
-function cerrarFotoModal(){
+function cerrarFotoModalSinHistorial(){
   document.getElementById('fotoModalOverlay').style.display = 'none';
   document.getElementById('fotoModalImg').src = '';
   FOTO_MODAL_CONTEXTO = null;
+  window.removeEventListener('popstate', alPopstateFotoModal);
+}
+function cerrarFotoModal(){
+  cerrarFotoModalSinHistorial();
+  try{ history.back(); }catch(e){ /* se ignora */ }
 }
 async function borrarFotoDelModal(){
   if(!FOTO_MODAL_CONTEXTO) return;
