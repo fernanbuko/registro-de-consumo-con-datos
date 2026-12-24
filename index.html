@@ -5665,13 +5665,9 @@ async function resolverUidEfectivo(user){
   try{
     const correo = normalizarCorreo(user.email);
     if(!correo) return user.uid;
-    const q = await firebase.firestore().collection('usuarios')
-      .where('compartidoCon', 'array-contains', correo).limit(1).get();
-    if(!q.empty) return q.docs[0].id;
-  }catch(e){
-    console.error('No se pudo revisar si hay acceso compartido:', e);
-    try{ alert('No se pudo revisar el acceso compartido: ' + (e && e.code ? e.code : '') + ' ' + (e && e.message ? e.message : e)); }catch(err){}
-  }
+    const snap = await firebase.firestore().collection('colaboradores').doc(correo).get();
+    if(snap.exists && snap.data().uid) return snap.data().uid;
+  }catch(e){ console.error('No se pudo revisar si hay acceso compartido:', e); }
   return user.uid;
 }
 
@@ -5688,11 +5684,19 @@ async function agregarColaborador(correo){
   if(!limpio || !limpio.includes('@')) throw new Error('Escribe un correo válido.');
   await firebase.firestore().collection('usuarios').doc(FIREBASE_UID)
     .set({ compartidoCon: firebase.firestore.FieldValue.arrayUnion(limpio) }, {merge:true});
+  // Documento aparte, con el correo como ID: permite que la otra persona, al iniciar
+  // sesión, encuentre de quién son los datos con una simple lectura directa por ID
+  // (en vez de una búsqueda en toda la colección, que las reglas de seguridad de
+  // Firestore no dejan hacer de forma segura con este tipo de permiso compartido).
+  await firebase.firestore().collection('colaboradores').doc(limpio)
+    .set({ uid: FIREBASE_UID });
 }
 
 async function quitarColaborador(correo){
   await firebase.firestore().collection('usuarios').doc(FIREBASE_UID)
     .update({ compartidoCon: firebase.firestore.FieldValue.arrayRemove(correo) });
+  try{ await firebase.firestore().collection('colaboradores').doc(normalizarCorreo(correo)).delete(); }
+  catch(e){ console.error('No se pudo quitar el documento de colaborador:', e); }
 }
 
 // Vuelve a conectar los botones "Quitar" de la lista de colaboradores cada vez que esa
