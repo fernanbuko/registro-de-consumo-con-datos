@@ -5668,7 +5668,10 @@ async function resolverUidEfectivo(user){
     const q = await firebase.firestore().collection('usuarios')
       .where('compartidoCon', 'array-contains', correo).limit(1).get();
     if(!q.empty) return q.docs[0].id;
-  }catch(e){ console.error('No se pudo revisar si hay acceso compartido:', e); }
+  }catch(e){
+    console.error('No se pudo revisar si hay acceso compartido:', e);
+    try{ alert('No se pudo revisar el acceso compartido: ' + (e && e.code ? e.code : '') + ' ' + (e && e.message ? e.message : e)); }catch(err){}
+  }
   return user.uid;
 }
 
