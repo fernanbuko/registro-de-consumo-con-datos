@@ -22,6 +22,14 @@
           }
         },
         {
+          "client_id": "183118051451-98c426t3b07gii2lmdee4kqq24pb5515.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.fernanbuko.registroconsumo",
+            "certificate_hash": "1a0f291aa32b17ba995687a344848d37530353c3"
+          }
+        },
+        {
           "client_id": "183118051451-tlkot6n0njtpsa62hsonh8lop6evofff.apps.googleusercontent.com",
           "client_type": 3
         }
